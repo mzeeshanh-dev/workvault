@@ -1,0 +1,14 @@
+# DEVELOPMENT ONLY — local MongoDB for `npm run dev` and the test suites.
+# Never deploy this. Production uses MongoDB Atlas (see docs/VERCEL_DEPLOYMENT.md).
+#
+#   docker compose -f docker-compose.dev.yml up -d
+#   MONGODB_URI=mongodb://127.0.0.1:27017/workvault
+services:
+  mongo:
+    image: mongo:7.0
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - workvault-mongo:/data/db
+volumes:
+  workvault-mongo:
