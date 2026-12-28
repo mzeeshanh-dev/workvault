@@ -10,6 +10,8 @@ import { logger } from "@/lib/logger";
 import { containsRegex } from "@/lib/validation";
 import { splitSections } from "@/lib/documents/tiptap";
 import { SourceRegistry } from "@/modules/assistant/source-registry";
+import { topicTerms } from "@/modules/assistant/query-understanding";
+import { dateRangeBounds } from "@/lib/time/timezone";
 
 type Id = mongoose.Types.ObjectId;
 
@@ -126,11 +128,16 @@ export class RecordsSearchService {
     };
   }
 
-  async searchActivity(params: { query?: string; projectId?: Id; range: DateRange; limit: number; page: number }) {
+  /**
+   * Keyword search over entries. Generic words ("work", "week", "progress") are never used as
+   * keywords. Unless `strict`, a period with no keyword match returns the period's entries and
+   * says so, so a poor keyword cannot make recorded work look missing.
+   */
+  async searchActivity(params: { query?: string; projectId?: Id; range: DateRange; limit: number; page: number; strict?: boolean }) {
     const filter = { ...this.base(params.projectId), ...dateFilter(params.range) };
     const skip = (params.page - 1) * params.limit;
-    const query = params.query?.trim();
-    const rows: EntryLean[] = query
+    const query = topicTerms(params.query ?? "").join(" ");
+    let rows: EntryLean[] = query
       ? await withTextFallback(
           () =>
             ProgressEntry.find({ ...filter, $text: { $search: query } }, { score: { $meta: "textScore" } })
@@ -141,8 +148,49 @@ export class RecordsSearchService {
           () => ProgressEntry.find({ ...filter, $or: regexOr(query, ["searchText"]) }).sort({ workDate: -1 }).skip(skip).limit(params.limit).lean()
         )
       : await ProgressEntry.find(filter).sort({ workDate: -1, createdAt: -1 }).skip(skip).limit(params.limit).lean();
+    let keywordMatched = true;
+    if (query && rows.length === 0 && !params.strict && params.page === 1 && (params.range.from || params.range.to)) {
+      rows = await ProgressEntry.find(filter).sort({ workDate: -1, createdAt: -1 }).limit(params.limit).lean();
+      keywordMatched = rows.length === 0;
+    }
     rows.sort((a, b) => (a.workDate < b.workDate ? -1 : a.workDate > b.workDate ? 1 : 0));
-    return { results: rows.map((r) => this.entryResult(r)), returned: rows.length };
+    return {
+      results: rows.map((r) => this.entryResult(r)),
+      returned: rows.length,
+      ...(keywordMatched ? {} : { note: "No entry matched the keywords. These are the entries of the requested period." }),
+    };
+  }
+
+  /** The newest recorded work date in scope, or null when there are no entries. */
+  async latestWorkDate(projectId?: Id): Promise<string | null> {
+    const latest = await ProgressEntry.findOne(this.base(projectId)).sort({ workDate: -1 }).select("workDate").lean();
+    return latest?.workDate ?? null;
+  }
+
+  /** Notes edited and files uploaded in the period (context, not proof that work was done). */
+  async changesInRange(params: { projectId?: Id; range: { from: string; to: string } }) {
+    const { start, end } = dateRangeBounds(params.range.from, params.range.to, this.scope.timeZone);
+    const window = { $gte: start, $lt: end };
+    const [files, notes] = await Promise.all([
+      File.find({ ...this.base(params.projectId), lifecycle: "active", createdAt: window }).select("originalFilename projectId createdAt").sort({ createdAt: -1 }).limit(8).lean(),
+      ProjectDocument.find({ ...this.base(params.projectId), status: { $ne: "archived" }, updatedAt: window }).select("title projectId updatedAt").sort({ updatedAt: -1 }).limit(8).lean(),
+    ]);
+    const item = (kind: "file" | "note", id: Id, projectId: Id, title: string, at: Date) => ({
+      ref: this.sources.register(`${kind}:${id}`, {
+        kind,
+        title,
+        projectId,
+        projectName: this.projectName(projectId),
+        timestamp: at,
+        recordId: id.toString(),
+        href: kind === "file" ? `/documents?file=${id}` : `/notes/${id}`,
+        excerpt: kind === "file" ? "Uploaded in this period" : "Edited in this period",
+      }),
+      change: kind === "file" ? "file uploaded" : "note edited",
+      project: this.projectName(projectId),
+      title,
+    });
+    return [...files.map((f) => item("file", f._id, f.projectId, f.originalFilename, f.createdAt)), ...notes.map((n) => item("note", n._id, n.projectId, n.title, n.updatedAt))];
   }
 
   async timeline(params: { projectId?: Id; range: DateRange; limit: number; order: "asc" | "desc" }) {

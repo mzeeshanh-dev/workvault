@@ -72,7 +72,8 @@ function groq(req, res, url, body) {
     // Records assistant with tool calling: search first, then answer citing what the tools returned.
     const toolResults = messages.filter((m) => m.role === "tool").map((m) => JSON.parse(m.content || "{}"));
     if (toolResults.length === 0 && payload.tool_choice !== "none") {
-      const query = (lastUser.toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !["what", "about", "when", "which", "with", "work", "worked"].includes(w)).slice(0, 4).join(" ");
+      const question = lastUser.split("Question: ").pop();
+      const query = (question.toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !["what", "about", "when", "which", "with", "work", "worked"].includes(w)).slice(0, 4).join(" ");
       toolCalls = [
         { id: "call_1", type: "function", function: { name: "search_project_activity", arguments: JSON.stringify({ query }) } },
         { id: "call_2", type: "function", function: { name: "search_project_knowledge", arguments: JSON.stringify({ query: query || "project" }) } },

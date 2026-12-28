@@ -31,13 +31,18 @@ export function ChatMessageView({ message }: { message: ChatMessage }) {
       </span>
       <div className="min-w-0 max-w-[46rem] flex-1">
         <AnswerText text={message.content} sources={message.sources} />
-        {message.insufficient && (
-          <p className="mt-2 rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-xs text-warning">Not covered by your records. Nothing was invented.</p>
+        {message.grounding === "uncited" && (
+          <p className="mt-2 rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-xs text-warning">This answer cites no saved record. Check it before relying on it.</p>
         )}
         <SourceList sources={message.sources} />
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[10px] text-foreground-subtle">
           <CopyAnswerButton text={message.content} className="-ml-1.5" />
           <span>{formatDateTime(message.createdAt)}</span>
+          {message.searched && message.searched.length > 0 && (
+            <span data-testid="searched-sources">
+              checked {message.searched.map((s) => (s.status === "failed" ? `${s.source} (unavailable)` : s.source)).join(", ")}
+            </span>
+          )}
           {tools.length > 0 && (
             <span className="inline-flex items-center gap-1" title={tools.join(", ")}>
               <Wrench className="h-3 w-3" /> searched {tools.map(toolLabel).join(", ")}

@@ -24,6 +24,7 @@
 - [Testing](#testing)
 - [Deployment (Vercel)](#deployment-vercel)
 - [Known limitations](#known-limitations)
+- [Roadmap and milestones](#roadmap-and-milestones)
 - [Documentation](#documentation)
 - [License](#license)
 
@@ -146,6 +147,18 @@ Details: [docs/VERCEL_DEPLOYMENT.md](docs/VERCEL_DEPLOYMENT.md).
 - No Content-Security-Policy yet; no workspace invitation UI, password reset or email verification.
 
 Full list: [docs/QA_VERIFICATION_REPORT.md](docs/QA_VERIFICATION_REPORT.md).
+
+## Roadmap and milestones
+
+- [x] Projects, daily progress with AI structuring, notes and templates
+- [x] Document ingestion, records assistant, progress reports, admin console
+- [x] Assistant retrieval by date and intent ([audit](docs/AI_CHATBOT_AUDIT.md))
+- [ ] Assistant evaluation against a live model
+- [ ] **Voice transcription:** dictate a progress entry (Groq Whisper), in any language, saved with an English summary
+- [ ] **Voice assistant:** ask the records assistant by voice and have answers read aloud
+- [ ] Voice recap of the day or week
+- [ ] Password reset, email verification and workspace invitations
+- [ ] Content-Security-Policy, OCR for scanned PDFs
 
 ## Documentation
 

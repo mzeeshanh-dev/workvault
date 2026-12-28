@@ -34,6 +34,10 @@ export interface IChatMessage {
   /** Only the sources the answer actually cited. */
   sources: IChatSource[];
   insufficient?: boolean;
+  /** Why an answer has no citation: nothing was found, a source failed, or the model cited nothing. */
+  grounding?: "records" | "none-found" | "retrieval-failed" | "uncited";
+  /** Sources the server searched for this answer and how many records each returned. */
+  searched?: Array<{ source: string; status: "ok" | "failed"; count: number }>;
   /** Names of the tools the assistant called for this answer. */
   toolsUsed?: string[];
   mode?: AssistantMode;
@@ -48,6 +52,8 @@ export interface IChatConversation extends Document {
   /** Empty = all projects in the workspace. */
   projectIds: mongoose.Types.ObjectId[];
   messages: IChatMessage[];
+  /** What the last question was about, so a follow-up can reuse its period. */
+  context?: { intent: string; from?: string; to?: string; label?: string };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -77,6 +83,8 @@ const MessageSchema = new Schema<IChatMessage>(
     content: { type: String, required: true, maxlength: 20_000 },
     sources: { type: [SourceSchema], default: [] },
     insufficient: Boolean,
+    grounding: { type: String, enum: ["records", "none-found", "retrieval-failed", "uncited"] },
+    searched: { type: [new Schema({ source: String, status: String, count: Number }, { _id: false })], default: undefined },
     toolsUsed: { type: [String], default: undefined },
     mode: { type: String, enum: ["records", "interview"] },
     createdAt: { type: Date, default: Date.now },
@@ -91,6 +99,7 @@ const ChatConversationSchema = new Schema<IChatConversation>(
     title: { type: String, required: true, maxlength: 120 },
     projectIds: { type: [Schema.Types.ObjectId], ref: "Project", default: [] },
     messages: { type: [MessageSchema], default: [] },
+    context: { type: new Schema({ intent: String, from: String, to: String, label: String }, { _id: false }) },
   },
   { timestamps: true }
 );

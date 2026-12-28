@@ -81,7 +81,7 @@ describe("Tool calling", () => {
     const a = await setup();
     script = (call, round) => {
       if (round === 0) {
-        expect(call.body?.tool_choice).toBe("required");
+        expect(call.body?.tool_choice).toBe("auto");
         expect(call.body?.tools?.map((t) => t.function.name)).toContain("search_project_activity");
         return toolCalls([{ name: "search_project_activity", args: { query: "seller credentials", project: "Greenbot" } }]);
       }

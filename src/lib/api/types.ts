@@ -480,6 +480,8 @@ export interface ChatMessage {
   content: string;
   sources: ChatSource[];
   insufficient?: boolean;
+  grounding?: "records" | "none-found" | "retrieval-failed" | "uncited";
+  searched?: Array<{ source: string; status: "ok" | "failed"; count: number }>;
   toolsUsed?: string[];
   mode?: AssistantMode;
   createdAt: string;
