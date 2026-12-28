@@ -70,6 +70,6 @@ existing one. Further admins can be promoted from **Users → user → Make Supe
 
 ## Vercel Web Analytics
 
-`@vercel/analytics` is installed and `<Analytics />` is rendered in `src/app/layout.tsx`. It
+`@vercel/analytics` is installed and `<Analytics />` is rendered in `src/app/layout.tsx` when the build runs on Vercel (`VERCEL` is set; elsewhere its script would 404). It
 starts collecting once the app is deployed on Vercel and Web Analytics is enabled for the
 project (Vercel dashboard → Analytics). The first-party Traffic tab works everywhere.

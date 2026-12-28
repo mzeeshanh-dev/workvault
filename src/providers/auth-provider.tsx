@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, SESSION_EXPIRED_EVENT, api } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/query-keys";
 import type { WorkspaceRole } from "@/lib/api/types";
+import { isPublicPath } from "@/lib/auth/areas";
 
 export interface UserProfile {
   id: string;
@@ -53,6 +54,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { data, isLoading } = useQuery({
     queryKey: queryKeys.me,
     queryFn: async () => {
+      // On public pages, a visitor with no session cookie is simply signed out: skip /me and its 401.
+      if (isPublicPath(window.location.pathname)) {
+        const hint = await fetch("/api/v1/auth/session", { credentials: "same-origin", cache: "no-store" })
+          .then((r) => (r.ok ? (r.json() as Promise<{ data?: { present?: boolean } }>) : null))
+          .catch(() => null);
+        if (hint?.data?.present === false) return null;
+      }
       try {
         return await api<MeResponse>("/api/v1/auth/me");
       } catch (err) {
@@ -69,7 +77,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const onExpired = () => {
       queryClient.clear();
       queryClient.setQueryData(queryKeys.me, null);
-      if (!pathname?.startsWith("/login") && !pathname?.startsWith("/register")) {
+      // Public pages (the landing page, login, register) stay put; only app pages go to login.
+      if (!isPublicPath(pathname)) {
         router.replace(`/login?next=${encodeURIComponent(pathname || "/dashboard")}`);
       }
     };

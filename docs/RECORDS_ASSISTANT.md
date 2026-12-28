@@ -42,3 +42,23 @@ Notes and documents may contain prompt-injection text; it only ever appears insi
 ## Tests
 
 `tests/integration/assistant.test.ts` (fake model issuing real tool calls, real MongoDB): retrieval + citation mapping, removal of invented citations, project scope enforcement, All Projects without other tenants, malformed/unknown/injected tool calls, loop bounds, prompt-injection handling, interview mode, tool-unsupported fallback, conversation privacy. E2E: question → answer with sources from a progress entry and an uploaded file; after the file is deleted, it no longer appears.
+
+## Answer length and the chat UI
+
+Answers are meant to be read at a glance. The system prompt (`assistant.prompts.ts`, rule 9) requires:
+
+- the direct answer first, in one or two sentences;
+- at most five one-line bullets, and only when the answer is a list;
+- under about 120 words unless the user asks for detail (Interview recall: about 150 words, one or two sentences per part);
+- no preamble, no restating the question and no closing offers.
+
+The admin ops assistant follows the same rules (under about 100 words).
+
+**UI** (`src/components/chat/`, shared by Ask AI and the admin ops assistant):
+
+- The user's message is a right-aligned bubble. The answer is plain text beside a small avatar.
+- Sources appear as a compact list, one line per source; "Show excerpts" opens the quoted text.
+- Each answer has a Copy button, which copies the text without citation markers.
+- Three animated dots show while an answer is on its way.
+- Suggestions appear as cards in an empty chat.
+- The composer grows with its text, sends on Enter (Shift+Enter for a new line) and shows a character count near the limit.

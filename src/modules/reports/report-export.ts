@@ -76,22 +76,24 @@ function coverStats(r: ReportData): Array<[string, string]> {
  * that is not in the data).
  */
 export function coverLetterParagraphs(r: ReportData): { greeting: string; body: string[]; closing: string[] } {
+  // Written in the author's own voice: the report is their account of their work.
   const h = r.highlights;
   const body: string[] = [];
-  const subject = r.projectNames.length === 1 ? `${r.projectNames[0]} progress report` : "progress report for all projects";
-  body.push(`Please find enclosed the ${subject} for the period ${formatReportDay(r.from)} to ${formatReportDay(r.to)}.`);
+  const subject = r.projectNames.length === 1 ? `my ${r.projectNames[0]} progress report` : "my progress report for all projects";
+  body.push(`Please find enclosed ${subject} for the period ${formatReportDay(r.from)} to ${formatReportDay(r.to)}.`);
   if (r.totals.entries === 0) {
-    body.push("No progress was recorded in this period.");
+    body.push("I did not record any progress in this period.");
   } else {
-    const facts = [`${plural(r.totals.entries, "progress entry", "progress entries")} were recorded across ${plural(r.totals.activeDays, "working day")}`];
-    if (h.itemsDone) facts.push(`${plural(h.itemsDone, "work item")} completed`);
-    if (h.itemsInProgress) facts.push(`${h.itemsInProgress} in progress`);
-    if (h.bugsFixed) facts.push(`${plural(h.bugsFixed, "bug")} fixed`);
-    body.push(`During this period ${facts.join(", ")}.`);
-    if (h.modules.length) body.push(`Work covered the following modules: ${h.modules.slice(0, 8).map((m) => `${m.name} (${plural(m.entries, "entry", "entries")})`).join(", ")}.`);
-    if (r.openItems.length) body.push(`${plural(r.openItems.length, "open follow-up item")} ${r.openItems.length === 1 ? "is" : "are"} listed at the end of the report.`);
+    const facts = [`I recorded ${plural(r.totals.entries, "progress entry", "progress entries")} across ${plural(r.totals.activeDays, "working day")}`];
+    if (h.itemsDone) facts.push(`completed ${plural(h.itemsDone, "work item")}`);
+    if (h.itemsInProgress) facts.push(`have ${h.itemsInProgress} in progress`);
+    if (h.bugsFixed) facts.push(`fixed ${plural(h.bugsFixed, "bug")}`);
+    const last = facts.length > 1 ? facts.pop() : undefined;
+    body.push(`During this period ${facts.join(", ")}${last ? ` and ${last}` : ""}.`);
+    if (h.modules.length) body.push(`I worked on the following modules: ${h.modules.slice(0, 8).map((m) => `${m.name} (${plural(m.entries, "entry", "entries")})`).join(", ")}.`);
+    if (r.openItems.length) body.push(`I have ${plural(r.openItems.length, "open follow-up item")}, listed at the end of the report.`);
   }
-  body.push("This report is compiled from the daily progress records kept in WorkVault; each entry reflects the work as it was recorded on the day it happened.");
+  body.push("I compiled this report from the daily progress records I keep in WorkVault; each entry reflects my work as I recorded it on the day it happened.");
   return {
     greeting: `Dear ${r.preparedFor ?? "Sir/Madam"},`,
     body,

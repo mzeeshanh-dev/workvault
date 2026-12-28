@@ -107,6 +107,8 @@ All variables are listed in [`.env.example`](.env.example) and [docs/ENVIRONMENT
 
 ## Using it
 
+The public landing page at `/` explains the product, with an interactive demo running on sample data, light and dark themes, and a "Start your work log" / "Open your dashboard" action. → [docs/LANDING_PAGE_DESIGN.md](docs/LANDING_PAGE_DESIGN.md)
+
 1. **Add Groq keys** — Settings → AI providers. Add one or more keys (e.g. from different Groq accounts); each is tested and encrypted. Requests rotate 1 → 2 → 3 → … automatically; rate-limited or failing keys are skipped until their cooldown ends. → [docs/GROQ_CONFIGURATION.md](docs/GROQ_CONFIGURATION.md), [docs/GROQ_QUOTA_ROUTING.md](docs/GROQ_QUOTA_ROUTING.md)
 2. **Set your time zone** — Settings → Account (detected at registration). It decides each note's work date and report boundaries.
 3. **Record progress** — Daily Progress: choose the project, write, save. → [docs/DAILY_PROGRESS.md](docs/DAILY_PROGRESS.md)
@@ -147,7 +149,7 @@ Full list: [docs/QA_VERIFICATION_REPORT.md](docs/QA_VERIFICATION_REPORT.md).
 
 ## Documentation
 
-[Product scope](docs/PRODUCT_SCOPE.md) · [Architecture](docs/SYSTEM_ARCHITECTURE.md) · [Database](docs/DATABASE_SCHEMA.md) · [API](docs/API_REFERENCE.md) · [Security](docs/AUTHENTICATION_SECURITY.md) · [Daily progress](docs/DAILY_PROGRESS.md) · [Ingestion](docs/DOCUMENT_INGESTION.md) · [Cloudinary](docs/CLOUDINARY_STORAGE.md) · [Deletion lifecycle](docs/DOCUMENT_DELETION_LIFECYCLE.md) · [Groq](docs/GROQ_CONFIGURATION.md) · [Key rotation](docs/GROQ_QUOTA_ROUTING.md) · [Assistant](docs/RECORDS_ASSISTANT.md) · [Reports](docs/PROGRESS_REPORTS.md) · [Notes](docs/NOTES.md) · [Deployment](docs/VERCEL_DEPLOYMENT.md) · [Environment](docs/ENVIRONMENT_VARIABLES.md) · [Local development](docs/LOCAL_DEVELOPMENT.md) · [Testing](docs/TESTING.md) · [QA report](docs/QA_VERIFICATION_REPORT.md) · [Audit](docs/IMPLEMENTATION_AUDIT.md)
+[Product scope](docs/PRODUCT_SCOPE.md) · [Architecture](docs/SYSTEM_ARCHITECTURE.md) · [Database](docs/DATABASE_SCHEMA.md) · [API](docs/API_REFERENCE.md) · [Security](docs/AUTHENTICATION_SECURITY.md) · [Daily progress](docs/DAILY_PROGRESS.md) · [Ingestion](docs/DOCUMENT_INGESTION.md) · [Cloudinary](docs/CLOUDINARY_STORAGE.md) · [Deletion lifecycle](docs/DOCUMENT_DELETION_LIFECYCLE.md) · [Groq](docs/GROQ_CONFIGURATION.md) · [Key rotation](docs/GROQ_QUOTA_ROUTING.md) · [Assistant](docs/RECORDS_ASSISTANT.md) · [Reports](docs/PROGRESS_REPORTS.md) · [Notes](docs/NOTES.md) · [Deployment](docs/VERCEL_DEPLOYMENT.md) · [Environment](docs/ENVIRONMENT_VARIABLES.md) · [Local development](docs/LOCAL_DEVELOPMENT.md) · [Testing](docs/TESTING.md) · [QA report](docs/QA_VERIFICATION_REPORT.md) · [Audit](docs/IMPLEMENTATION_AUDIT.md) · [Landing page design](docs/LANDING_PAGE_DESIGN.md)
 
 ## License
 

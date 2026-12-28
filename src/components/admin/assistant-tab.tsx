@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Bot, Send, Trash2, Wrench } from "lucide-react";
+import { Bot, Trash2, Wrench } from "lucide-react";
 import { errorMessage } from "@/lib/api/client";
 import { useAdminAssistant } from "@/hooks/use-admin";
 import { AnswerText } from "@/components/assistant/answer-text";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/form";
-import { Alert, Spinner } from "@/components/ui/feedback";
+import { Alert } from "@/components/ui/feedback";
+import { ChatComposer } from "@/components/chat/chat-composer";
+import { ChatSuggestions, CopyAnswerButton, TypingIndicator } from "@/components/chat/chat-parts";
 import { Card } from "@/components/ui/layout";
 
 interface Turn {
@@ -84,67 +85,52 @@ export function AssistantTab() {
           </Button>
         )}
       </div>
-      <div ref={scrollRef} className="chat-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4" data-testid="admin-assistant-messages">
+      <div ref={scrollRef} className="chat-scroll min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6" data-testid="admin-assistant-messages">
         {turns.length === 0 && (
-          <div className="space-y-3 py-8 text-center">
-            <Bot className="mx-auto h-8 w-8 text-foreground-subtle" />
-            <p className="text-sm text-foreground-muted">Ask about users, sign-ups, activity, traffic, AI usage or errors.</p>
-            <div className="flex flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((s) => (
-                <button key={s} type="button" onClick={() => send(s).catch(() => undefined)} className="rounded-full border border-border px-3 py-1 text-xs text-foreground-muted hover:border-border-light hover:text-foreground">
-                  {s}
-                </button>
-              ))}
+          <ChatSuggestions
+            icon={<Bot className="h-5 w-5" />}
+            title="Ask about the platform"
+            hint="Short answers about users, sign-ups, activity, traffic, AI usage and errors."
+            suggestions={SUGGESTIONS}
+            onPick={(s) => send(s).catch(() => undefined)}
+          />
+        )}
+        {turns.map((t, i) =>
+          t.role === "user" ? (
+            <div key={i} className="flex justify-end">
+              <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary/15 px-4 py-2.5 text-sm sm:max-w-[75%]">{t.content}</div>
             </div>
-          </div>
-        )}
-        {turns.map((t, i) => (
-          <div key={i} className={t.role === "user" ? "flex justify-end" : "flex gap-2"}>
-            {t.role === "user" ? (
-              <div className="max-w-[80%] rounded-lg bg-primary/15 px-3 py-2 text-sm">{t.content}</div>
-            ) : (
-              <div className="max-w-[90%] space-y-1.5 rounded-lg border border-border bg-surface-elevated px-3 py-2 text-sm">
+          ) : (
+            <div key={i} className="flex gap-3">
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary" aria-hidden>
+                <Bot className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0 max-w-[46rem] flex-1">
                 <AnswerText text={t.content} sources={[]} />
-                {t.toolsUsed && t.toolsUsed.length > 0 && (
-                  <p className="flex items-center gap-1 text-[11px] text-foreground-subtle">
-                    <Wrench className="h-3 w-3" /> Looked at: {Array.from(new Set(t.toolsUsed)).map((n) => n.replace(/_/g, " ")).join(", ")}
-                  </p>
-                )}
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[10px] text-foreground-subtle">
+                  <CopyAnswerButton text={t.content} className="-ml-1.5" />
+                  {t.toolsUsed && t.toolsUsed.length > 0 && (
+                    <span className="inline-flex items-center gap-1">
+                      <Wrench className="h-3 w-3" /> looked at {Array.from(new Set(t.toolsUsed)).map((n) => n.replace(/_/g, " ")).join(", ")}
+                    </span>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
-        ))}
-        {ask.isPending && (
-          <p className="flex items-center gap-2 text-xs text-foreground-muted">
-            <Spinner className="h-3.5 w-3.5" /> Checking the platform data…
-          </p>
+            </div>
+          )
         )}
+        {ask.isPending && <TypingIndicator label="Checking the platform data…" />}
         {ask.isError && <Alert tone="danger">{errorMessage(ask.error)}</Alert>}
       </div>
-      <form
-        className="flex items-end gap-2 border-t border-border p-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(question).catch(() => undefined);
-        }}
-      >
-        <Textarea
-          value={question}
-          onChange={(e) => setQuestion(e.target.value.slice(0, 1000))}
-          rows={2}
-          placeholder="e.g. How many people signed up this month, and how active are they?"
-          aria-label="Ask the ops assistant"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              send(question).catch(() => undefined);
-            }
-          }}
-        />
-        <Button type="submit" variant="primary" size="md" loading={ask.isPending} disabled={!question.trim()} aria-label="Send">
-          <Send className="h-4 w-4" />
-        </Button>
-      </form>
+      <ChatComposer
+        value={question}
+        onChange={setQuestion}
+        onSubmit={(q) => send(q).catch(() => undefined)}
+        maxLength={1000}
+        loading={ask.isPending}
+        ariaLabel="Ask the ops assistant"
+        placeholder="e.g. How many people signed up this month, and how active are they?"
+      />
     </Card>
   );
 }

@@ -123,7 +123,7 @@ describe("Report columns", () => {
     } as unknown as ReportData;
     const letter = coverLetterParagraphs(r);
     expect(letter.greeting).toBe("Dear Sir/Madam,");
-    expect(letter.body.join(" ")).toContain("3 progress entries were recorded across 2 working days, 2 work items completed, 1 bug fixed");
+    expect(letter.body.join(" ")).toContain("I recorded 3 progress entries across 2 working days, completed 2 work items and fixed 1 bug");
     expect(letter.body.join(" ")).toContain("Sync (3 entries)");
     expect(letter.closing).toEqual(["Kind regards,", "Zara", "z@example.com"]);
   });

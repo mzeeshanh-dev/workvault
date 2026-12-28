@@ -12,6 +12,7 @@ import { containsRegex, toObjectId } from "@/lib/validation";
 import { logger } from "@/lib/logger";
 import type { CreateEntryInput, ListEntriesInput, SameDayLookupInput, UpdateEntryInput } from "@/modules/progress/progress-entry.schemas";
 import { mergeNotes } from "@/modules/progress/progress-merge";
+import { firstPersonInsights } from "@/lib/text/first-person";
 
 type Id = mongoose.Types.ObjectId;
 
@@ -29,7 +30,8 @@ export function toEntryView(e: Pick<IProgressEntry, "_id" | "projectId" | "creat
     occurredAt: e.occurredAt,
     tags: e.tags ?? [],
     moduleName: e.moduleName ?? null,
-    insights: e.insights ?? null,
+    // Shown in the first person, including entries structured before that rule existed.
+    insights: e.insights ? firstPersonInsights(e.insights) : null,
     enrichment: {
       status: e.enrichment?.status ?? "pending",
       attempts: e.enrichment?.attempts ?? 0,

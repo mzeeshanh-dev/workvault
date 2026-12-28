@@ -2,13 +2,28 @@ import type { Config } from "tailwindcss";
 
 const config: Config = {
   darkMode: ["class"],
-  // Dark mode only: colors below are the single (dark) theme.
+  // The app is dark only; the landing page (`lp-*` colours) has light and dark themes.
   content: [
     "./src/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
     extend: {
       colors: {
+        // Landing page (src/components/landing): themed through CSS variables on `.lp`, light and dark.
+        lp: {
+          bg: "rgb(var(--lp-bg) / <alpha-value>)",
+          surface: "rgb(var(--lp-surface) / <alpha-value>)",
+          sunken: "rgb(var(--lp-sunken) / <alpha-value>)",
+          ink: "rgb(var(--lp-ink) / <alpha-value>)",
+          muted: "rgb(var(--lp-muted) / <alpha-value>)",
+          subtle: "rgb(var(--lp-subtle) / <alpha-value>)",
+          line: "rgb(var(--lp-line) / <alpha-value>)",
+          accent: "rgb(var(--lp-accent) / <alpha-value>)",
+          "accent-fill": "rgb(var(--lp-accent-fill) / <alpha-value>)",
+          "on-accent": "rgb(var(--lp-on-accent) / <alpha-value>)",
+          sage: "rgb(var(--lp-sage) / <alpha-value>)",
+          warn: "rgb(var(--lp-warn) / <alpha-value>)",
+        },
         background: "#101310",
         surface: {
           DEFAULT: "#181D19",
@@ -49,6 +64,7 @@ const config: Config = {
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "sans-serif"],
+        display: ["var(--font-display)", "Georgia", "Cambria", "serif"],
         mono: ["var(--font-mono)", "JetBrains Mono", "Fira Code", "Consolas", "monospace"],
       },
       borderRadius: {

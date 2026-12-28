@@ -2,6 +2,7 @@ import { z } from "zod";
 import { WORK_ITEM_STATUSES, ENRICHMENT_STATUSES } from "@/infrastructure/database/models/ProgressEntry";
 import { objectIdSchema, paginationSchema } from "@/lib/validation";
 import { isValidTimeZone } from "@/lib/time/timezone";
+import { firstPersonInsights } from "@/lib/text/first-person";
 
 export const MAX_ENTRY_CHARS = 12_000;
 export const MIN_ENTRY_CHARS = 3;
@@ -183,7 +184,7 @@ export const insightsSchema = z.preprocess(withSummary, z.object({
   pendingWork: list(),
   followUps: list(),
   keywords: list(25),
-}));
+})).transform(firstPersonInsights);
 
 export type CreateEntryInput = z.infer<typeof createEntrySchema>;
 export type UpdateEntryInput = z.infer<typeof updateEntrySchema>;

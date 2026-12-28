@@ -26,3 +26,10 @@ export function isAllowedFor(role: SystemRole | undefined | null, pathname: stri
   if (role === "SUPER_ADMIN") return ADMIN_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   return !inAdmin;
 }
+
+/** Pages anyone can open without a session; an expired session never redirects away from them. */
+const PUBLIC_PATHS = ["/", "/login", "/register"];
+export function isPublicPath(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  return PUBLIC_PATHS.some((p) => pathname === p || (p !== "/" && pathname.startsWith(`${p}/`)));
+}

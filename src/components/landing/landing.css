@@ -1,0 +1,274 @@
+/*
+ * Landing page tokens and motion. Two themes designed separately (docs/LANDING_PAGE_DESIGN.md §4).
+ * Values are RGB triplets so Tailwind's `lp-*` colours support opacity (`bg-lp-ink/5`).
+ */
+
+.lp {
+  --lp-bg: 15 18 15;
+  --lp-surface: 22 26 22;
+  --lp-sunken: 29 34 29;
+  --lp-ink: 241 240 232;
+  --lp-muted: 163 169 158;
+  --lp-subtle: 133 139 128;
+  --lp-line: 42 49 42;
+  --lp-accent: 224 130 81;
+  --lp-accent-fill: 217 119 69;
+  --lp-on-accent: 26 15 8;
+  --lp-sage: 141 165 139;
+  --lp-warn: 214 170 85;
+  --lp-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 24px 60px -24px rgb(0 0 0 / 0.7);
+  color-scheme: dark;
+  background: rgb(var(--lp-bg));
+  color: rgb(var(--lp-ink));
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-feature-settings: "ss01", "cv11";
+}
+
+html[data-theme="light"] .lp {
+  --lp-bg: 245 241 232;
+  --lp-surface: 251 248 242;
+  --lp-sunken: 239 234 223;
+  --lp-ink: 28 33 29;
+  --lp-muted: 86 93 84;
+  --lp-subtle: 98 104 94;
+  --lp-line: 221 214 200;
+  --lp-accent: 168 71 31;
+  --lp-accent-fill: 168 71 31;
+  --lp-on-accent: 255 255 255;
+  --lp-sage: 79 107 82;
+  --lp-warn: 138 98 22;
+  --lp-shadow: 0 1px 0 rgb(255 255 255 / 0.8) inset, 0 24px 50px -28px rgb(60 45 20 / 0.35);
+  color-scheme: light;
+}
+
+/* The page ground behind overscroll matches the theme. */
+html[data-theme="light"] body:has(.lp) {
+  background: #f5f1e8;
+}
+html[data-theme="dark"] body:has(.lp) {
+  background: #0f120f;
+}
+
+.lp ::selection {
+  background: rgb(var(--lp-accent) / 0.25);
+}
+
+.lp :focus-visible {
+  outline: 2px solid rgb(var(--lp-accent));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Anchored sections clear the sticky header. */
+.lp section[id] {
+  scroll-margin-top: 5rem;
+}
+
+/* Hairline ruled paper behind the hero, fading out. */
+.lp-ruled {
+  background-image: linear-gradient(to bottom, rgb(var(--lp-line) / 0.55) 1px, transparent 1px);
+  background-size: 100% 32px;
+  mask-image: linear-gradient(to bottom, black 0%, transparent 85%);
+}
+
+.lp-window {
+  box-shadow: var(--lp-shadow);
+}
+
+/* Links in running text: the underline draws on hover. */
+.lp-link {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 220ms ease;
+}
+.lp-link:hover,
+.lp-link:focus-visible {
+  background-size: 100% 1px;
+}
+
+/* Buttons step up on hover and press on click. */
+.lp-btn {
+  transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.lp-btn:hover {
+  transform: translateY(-1px);
+}
+.lp-btn:active {
+  transform: translateY(1px);
+}
+
+/* Entrance: the hero rises once on load, staggered by --d. */
+.lp-enter {
+  animation: lp-enter 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes lp-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* Reveal with marks: a highlighter stroke draws under a phrase once it is in view. */
+.lp-mark {
+  background-image: linear-gradient(rgb(var(--lp-accent) / 0.22), rgb(var(--lp-accent) / 0.22));
+  background-repeat: no-repeat;
+  background-position: 0 88%;
+  background-size: 0% 0.42em;
+  transition: background-size 900ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--d, 0ms);
+}
+[data-in="true"] .lp-mark,
+.lp-mark[data-in="true"] {
+  background-size: 100% 0.42em;
+}
+
+/* Pulse to confirm: a ring breathes out of the one button the demo asks you to press. */
+.lp-pulse {
+  position: relative;
+}
+.lp-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid rgb(var(--lp-accent) / 0.5);
+  animation: lp-pulse 1.8s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes lp-pulse {
+  from {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+/* Checkmark draw. */
+.lp-check path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: lp-draw 420ms 80ms ease-out forwards;
+}
+@keyframes lp-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Staged content inside the demos: a short rise + fade when a stage becomes active. */
+.lp-stage {
+  animation: lp-stage 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes lp-stage {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Typing caret for generated text. */
+.lp-caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.5ch;
+  height: 1em;
+  margin-left: 1px;
+  vertical-align: -0.12em;
+  background: rgb(var(--lp-accent));
+  animation: lp-blink 900ms steps(1) infinite;
+}
+@keyframes lp-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Crossfade icons with blur (theme toggle, copy button). */
+.lp-swap {
+  transition: opacity 220ms ease, filter 220ms ease, transform 220ms ease;
+}
+.lp-swap[data-on="false"] {
+  opacity: 0;
+  filter: blur(4px);
+  transform: scale(0.6) rotate(-30deg);
+}
+
+/* FAQ: native <details>, its content expands smoothly where the browser supports it. */
+.lp-faq {
+  interpolate-size: allow-keywords;
+}
+.lp-faq::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition: block-size 300ms ease, content-visibility 300ms allow-discrete;
+}
+.lp-faq[open]::details-content {
+  block-size: auto;
+}
+.lp-faq summary::-webkit-details-marker {
+  display: none;
+}
+.lp-faq .lp-faq-icon {
+  transition: transform 250ms ease;
+}
+.lp-faq[open] .lp-faq-icon {
+  transform: rotate(45deg);
+}
+
+/* Dark mode wipe: a circle grows from the toggle (View Transitions API). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: lp-wipe 480ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+@keyframes lp-wipe {
+  from {
+    clip-path: circle(0 at var(--wipe-x, 50%) var(--wipe-y, 0%));
+  }
+  to {
+    clip-path: circle(var(--wipe-r, 150vmax) at var(--wipe-x, 50%) var(--wipe-y, 0%));
+  }
+}
+
+.lp-no-scrollbar {
+  scrollbar-width: none;
+}
+.lp-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-enter,
+  .lp-stage,
+  .lp-check path,
+  .lp-pulse::after,
+  .lp-caret::after,
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+  .lp-check path {
+    stroke-dashoffset: 0;
+  }
+  .lp-mark {
+    transition: none;
+    background-size: 100% 0.42em;
+  }
+  .lp-btn,
+  .lp-btn:hover,
+  .lp-btn:active {
+    transform: none;
+  }
+  .lp-faq::details-content {
+    transition: none;
+  }
+}

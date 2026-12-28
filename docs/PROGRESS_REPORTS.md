@@ -57,3 +57,7 @@ Chrome blocks or warns about downloads from pages served over plain HTTP on a no
 address (for example `http://192.168.x.x:3000`). On `http://localhost:3000` and on the HTTPS
 Vercel deployment there is no warning. To open the dev server from another device, use
 `npm run dev:https` (Next.js generates a local certificate).
+
+## Narration
+
+Reports are written in the author's voice. The cover letter says "Please find enclosed my … report", "I recorded 12 progress entries across 8 working days, completed 20 work items and fixed 3 bugs", "I worked on the following modules…". Row text comes from entry insights rewritten to the first person (see [DAILY_PROGRESS.md](DAILY_PROGRESS.md#first-person-narration)), so older entries read the same way.

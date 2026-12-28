@@ -11,6 +11,7 @@ import { dateRangeBounds, localDateString, weekStart } from "@/lib/time/timezone
 import { objectIdSchema, toObjectId } from "@/lib/validation";
 import { isoDateSchema } from "@/modules/progress/progress-entry.schemas";
 import { Workspace } from "@/infrastructure/database/models/Workspace";
+import { firstPersonInsights } from "@/lib/text/first-person";
 import { DEFAULT_REPORT_COLUMNS, ReportColumnKey, ReportRowData, normaliseReportColumns } from "@/lib/reports/report-columns";
 
 type Id = mongoose.Types.ObjectId;
@@ -172,7 +173,8 @@ export class ReportService {
     const groups = new Map<string, ReportGroup>();
     const openItems: ReportData["openItems"] = [];
     for (const e of entries) {
-      const i = e.insights;
+      // Report text reads in the author's own voice ("I fixed…"), also for entries saved before that rule.
+      const i = e.insights ? firstPersonInsights(e.insights) : undefined;
       const enriched = e.enrichment?.status === "completed" && !!i?.summary;
       const project = names.get(e.projectId.toString()) ?? "";
       const row: ReportRow = {

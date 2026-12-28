@@ -14,6 +14,7 @@ Authentication: HttpOnly cookies (browser) or `Authorization: Bearer <access tok
 | POST | `/auth/login` | P | `email, password` | 20/15 min/IP; lockout after 5 failures |
 | POST | `/auth/refresh` | P (cookie) | — | Rotates cookies; reuse detection; 401 clears them |
 | POST | `/auth/logout` | P (cookie) | — | Revokes session |
+| GET | `/auth/session` | P | — | `{ present }`: whether a session cookie exists. Verifies nothing and returns no identity. Public pages call it so signed-out visitors skip `/auth/me` and its 401 |
 | GET | `/auth/me` | U | — | User (incl. `timezone`), active workspace, memberships |
 | PATCH | `/auth/me` | U | `name?, timezone?` (IANA) | Time zone drives work dates and report ranges |
 | GET / DELETE | `/auth/sessions` | U | — | List sessions / revoke all others |

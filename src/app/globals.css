@@ -91,6 +91,18 @@ body {
   background: #56635a;
 }
 
+/* Chat "thinking" dots (components/chat/chat-parts.tsx) */
+.chat-dot {
+  animation: chat-dot 1s ease-in-out infinite;
+}
+@keyframes chat-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-dot { animation: none; opacity: 0.6; }
+}
+
 /* Tiptap ProseMirror Custom Styles */
 .tiptap.ProseMirror {
   outline: none;

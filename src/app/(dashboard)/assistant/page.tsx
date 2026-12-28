@@ -2,21 +2,21 @@
 
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDown, Bot, Mic, Send } from "lucide-react";
+import { ArrowDown, Bot, Mic } from "lucide-react";
 import { errorMessage } from "@/lib/api/client";
 import type { AssistantMode, ChatMessage, ConversationSummary } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { useAsk, useConversation, useConversations, useDeleteConversation } from "@/hooks/use-assistant";
 import { useProjectOptions } from "@/hooks/use-project-options";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/form";
-import { Alert, Spinner } from "@/components/ui/feedback";
+import { Alert } from "@/components/ui/feedback";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Card, PageHeader } from "@/components/ui/layout";
 import { ProjectSelect } from "@/components/ui/project-select";
 import { useToast } from "@/components/ui/toast";
 import { ChatMessageView } from "@/components/assistant/chat-message";
 import { ConversationList } from "@/components/assistant/conversation-list";
+import { ChatComposer } from "@/components/chat/chat-composer";
+import { ChatSuggestions, TypingIndicator } from "@/components/chat/chat-parts";
 
 const SUGGESTIONS: Record<AssistantMode, string[]> = {
   records: ["What did I work on last week?", "When did I fix the seller credential issue?", "Which APIs did I modify?", "What are my unresolved tasks?", "Pichle mahine maine kya kaam kiya?"],
@@ -78,7 +78,7 @@ function AssistantView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Ask AI" description="Ask about your past work. Answers come only from your progress entries, uploaded documents and notes — with sources." />
+      <PageHeader title="Ask AI" description="Short answers about your past work, taken only from your entries, documents and notes, with sources." />
       <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
         <ConversationList
           conversations={conversations.data ?? []}
@@ -90,18 +90,24 @@ function AssistantView() {
         />
 
         <Card className="flex h-[calc(100dvh-13rem)] min-h-[420px] flex-col overflow-hidden">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
-            <ProjectSelect value={projectId} onChange={setProjectId} allLabel="All projects" className="w-56" aria-label="Search scope" />
-            <div className="flex rounded-md border border-border p-0.5 text-xs" role="radiogroup" aria-label="Mode">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+            <div className="flex rounded-lg border border-border bg-surface-subtle p-0.5 text-xs" role="radiogroup" aria-label="Mode">
               {(["records", "interview"] as const).map((m) => (
-                <button key={m} role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cn("flex items-center gap-1 rounded px-2.5 py-1", mode === m ? "bg-surface-elevated text-foreground" : "text-foreground-muted")}>
+                <button
+                  key={m}
+                  role="radio"
+                  aria-checked={mode === m}
+                  onClick={() => setMode(m)}
+                  className={cn("flex items-center gap-1.5 rounded-md px-2.5 py-1 transition", mode === m ? "bg-surface-elevated text-foreground shadow-sm" : "text-foreground-muted hover:text-foreground")}
+                >
                   {m === "records" ? <Bot className="h-3 w-3" /> : <Mic className="h-3 w-3" />}
                   {m === "records" ? "Records" : "Interview recall"}
                 </button>
               ))}
             </div>
-            <span className="ml-auto text-xs text-foreground-subtle" data-testid="assistant-scope">
-              Searching: <span className="text-foreground">{scopeName}</span>
+            <ProjectSelect value={projectId} onChange={setProjectId} allLabel="All projects" className="h-8 w-48 text-xs" aria-label="Search scope" />
+            <span className="ml-auto truncate text-[11px] text-foreground-subtle" data-testid="assistant-scope">
+              Searching <span className="text-foreground">{scopeName}</span>
             </span>
           </div>
 
@@ -112,22 +118,18 @@ function AssistantView() {
                 const el = e.currentTarget;
                 setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
               }}
-              className="chat-scroll h-full space-y-4 overflow-y-auto overscroll-contain p-4"
+              className="chat-scroll h-full space-y-6 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6"
               data-testid="assistant-messages"
             >
               {conversation.isError && <Alert tone="danger">{errorMessage(conversation.error)}</Alert>}
               {messages.length === 0 && !pendingQuestion && (
-                <div className="space-y-3 py-8 text-center">
-                  <Bot className="mx-auto h-8 w-8 text-foreground-subtle" />
-                  <p className="text-sm text-foreground-muted">{mode === "interview" ? "Prepare to explain your real work — only what your records support." : "Ask anything about what you have recorded."}</p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {SUGGESTIONS[mode].map((s) => (
-                      <button key={s} onClick={() => send(s)} className="rounded-full border border-border px-3 py-1 text-xs text-foreground-muted hover:border-border-light hover:text-foreground">
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <ChatSuggestions
+                  icon={mode === "interview" ? <Mic className="h-5 w-5" /> : <Bot className="h-5 w-5" />}
+                  title={mode === "interview" ? "Practise explaining your real work" : "Ask about anything you have recorded"}
+                  hint={mode === "interview" ? "Answers you can say out loud, using only what your records support." : "Answers are short and cite the entries, documents and notes they come from."}
+                  suggestions={SUGGESTIONS[mode]}
+                  onPick={send}
+                />
               )}
               {messages.map((m, i) => (
                 <ChatMessageView key={i} message={m} />
@@ -135,9 +137,7 @@ function AssistantView() {
               {pendingQuestion && (
                 <>
                   <ChatMessageView message={{ role: "user", content: pendingQuestion, sources: [], createdAt: new Date().toISOString() }} />
-                  <p className="flex items-center gap-2 pl-10 text-xs text-foreground-muted">
-                    <Spinner className="h-3.5 w-3.5" /> Searching your records…
-                  </p>
+                  <TypingIndicator label="Searching your records…" />
                 </>
               )}
             </div>
@@ -152,30 +152,15 @@ function AssistantView() {
             )}
           </div>
 
-          <form
-            className="flex items-end gap-2 border-t border-border p-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              send(question);
-            }}
-          >
-            <Textarea
-              value={question}
-              onChange={(e) => setQuestion(e.target.value.slice(0, 2000))}
-              rows={2}
-              placeholder={mode === "interview" ? "An interviewer asked me how I…" : "e.g. What did I implement in Greenbot regarding seller credentials?"}
-              aria-label="Your question"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  send(question);
-                }
-              }}
-            />
-            <Button type="submit" variant="primary" size="md" loading={ask.isPending} disabled={!question.trim()} aria-label="Send">
-              <Send className="h-4 w-4" />
-            </Button>
-          </form>
+          <ChatComposer
+            value={question}
+            onChange={setQuestion}
+            onSubmit={send}
+            maxLength={2000}
+            loading={ask.isPending}
+            ariaLabel="Your question"
+            placeholder={mode === "interview" ? "An interviewer asked me how I…" : "Ask about your work, e.g. What did I fix in Greenbot last week?"}
+          />
         </Card>
       </div>
 

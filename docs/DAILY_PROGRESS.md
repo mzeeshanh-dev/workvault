@@ -57,3 +57,12 @@ are routed to the best capable model the key can use (`src/modules/groq/model-ca
 validator also recovers output such as an empty `summary` (built from the model's own description
 or work items), list items sent as `{ "text": ... }`, `<think>` blocks and fenced JSON. Output with
 no usable content is still rejected.
+
+## First-person narration
+
+A progress entry is the author's own account, so every AI-written field reads in the first person: "I fixed…", "I added…", never "the developer did…".
+
+- The enrichment prompt requires first person for the summary, description, work items and every list.
+- `src/lib/text/first-person.ts` (`toFirstPerson`, `firstPersonInsights`) also rewrites "the developer" / "this developer" into I / my / me. This catches slips in new model output (inside `insightsSchema`) and entries structured before the rule, wherever insights are shown (`toEntryView`) or exported (reports).
+- Only references to the author are rewritten. "The user" (an app's users), "the author" (often a data field) and compound nouns such as "the developer portal" are left alone, and so is the original note, which is never changed.
+- Tests: `tests/unit/first-person.test.ts`.

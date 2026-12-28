@@ -68,3 +68,13 @@ Not automated (it spends real quota). Run once per environment with your own cre
 - `tests/e2e/features.spec.ts` — modules + today preselected + same-day merge + module-aware
   portrait report download; the Ask AI panel scrolls on its own; button ripple; admin console
   navigation and access denial for regular users.
+
+## Landing page and narration
+
+- `tests/e2e/landing.spec.ts` covers the public page at `/`:
+  - an anonymous visitor gets no console errors and no `/auth/me` call;
+  - the hero demo runs without network requests;
+  - the theme toggle persists across a reload, and the FAQ opens;
+  - at 390px the mobile menu opens and closes with Escape, with no horizontal overflow;
+  - a signed-in user's main action reads "Open your dashboard".
+- `tests/unit/first-person.test.ts` covers the first-person rewrite of AI text (entries and reports).
