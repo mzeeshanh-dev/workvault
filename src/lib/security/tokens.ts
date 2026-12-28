@@ -56,8 +56,9 @@ export async function signAccessToken(payload: Omit<AccessTokenPayload, "iat" | 
  * Verifies a JWT access token and returns its decoded payload
  */
 export async function verifyAccessToken(token: string): Promise<AccessTokenPayload> {
+  // Read outside the try: a missing secret is a server configuration error, not a bad token.
+  const secretKey = getSecretKey();
   try {
-    const secretKey = getSecretKey();
     const { payload } = await jose.jwtVerify(token, secretKey, {
       issuer: getIssuer(),
       audience: getAudience(),

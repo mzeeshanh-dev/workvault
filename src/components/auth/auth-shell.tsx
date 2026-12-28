@@ -1,7 +1,23 @@
-import React from "react";
+"use client";
+
+import React, { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/providers/auth-provider";
+import { homePathFor } from "@/lib/auth/areas";
 import { LogoMark } from "@/components/brand/logo";
 
 export function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: React.ReactNode; footer: React.ReactNode }) {
+  const { user, isLoading } = useAuth();
+  const router = useRouter();
+  const checked = useRef(false);
+
+  // Only the first answer counts: after a sign-in on this page the form handles the redirect itself.
+  useEffect(() => {
+    if (isLoading || checked.current) return;
+    checked.current = true;
+    if (user) router.replace(homePathFor(user.systemRole));
+  }, [isLoading, user, router]);
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-md">

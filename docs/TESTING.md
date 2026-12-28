@@ -78,3 +78,7 @@ Not automated (it spends real quota). Run once per environment with your own cre
   - at 390px the mobile menu opens and closes with Escape, with no horizontal overflow;
   - a signed-in user's main action reads "Open your dashboard".
 - `tests/unit/first-person.test.ts` covers the first-person rewrite of AI text (entries and reports).
+- `tests/e2e/project-select.spec.ts`:
+  - a new account's project dropdown says "No projects yet";
+  - "+ Add new project…" opens the project form, and the created project is selected;
+  - the surrounding progress form is not submitted.

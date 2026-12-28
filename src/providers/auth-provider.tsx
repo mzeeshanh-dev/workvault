@@ -7,6 +7,7 @@ import { ApiError, SESSION_EXPIRED_EVENT, api } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/query-keys";
 import type { WorkspaceRole } from "@/lib/api/types";
 import { isPublicPath } from "@/lib/auth/areas";
+import { rememberSession } from "@/lib/auth/session-hint";
 
 export interface UserProfile {
   id: string;
@@ -71,6 +72,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     staleTime: 60_000,
     retry: false,
   });
+
+  // Keep the display hint in step with the real answer (`undefined` means "not known yet").
+  useEffect(() => {
+    if (data === undefined) return;
+    rememberSession(data ? (data.user.systemRole === "SUPER_ADMIN" ? "admin" : "user") : null);
+  }, [data]);
 
   // Session ended (refresh failed): forget everything cached and go to login.
   useEffect(() => {

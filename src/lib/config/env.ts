@@ -22,7 +22,7 @@ function readSecret(name: string, devFallback: string, minLength = 32): string {
     return value;
   }
   if (isProduction()) {
-    throw new AppError(`${name} is not configured`, 500, "MISSING_CONFIGURATION");
+    throw new AppError(value ? `${name} is still a placeholder value. Set a new random one and redeploy.` : `${name} is not configured`, 500, "MISSING_CONFIGURATION");
   }
   return value || devFallback;
 }

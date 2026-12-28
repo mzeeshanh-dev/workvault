@@ -44,7 +44,13 @@ function getKeyring(): Keyring {
 
   if (!secret || secret.startsWith("0123456789abcdef0123456789abcdef")) {
     if (process.env.NODE_ENV === "production") {
-      throw new AppError("APP_ENCRYPTION_KEY is not configured", 500, "MISSING_ENCRYPTION_KEY");
+      throw new AppError(
+        secret
+          ? "APP_ENCRYPTION_KEY is still the example value from .env.example. Set a new random key and redeploy."
+          : "APP_ENCRYPTION_KEY is not configured",
+        500,
+        "MISSING_ENCRYPTION_KEY"
+      );
     }
     // Deterministic key for local development and tests only.
     keys.set(currentId, crypto.scryptSync("workvault-local-dev-secret-key-32b", "salt", 32));

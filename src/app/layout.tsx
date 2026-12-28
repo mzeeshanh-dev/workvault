@@ -8,6 +8,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { RippleEffect } from "@/components/ui/ripple-effect";
 import { PageViewTracker } from "@/components/analytics/page-view-tracker";
 import { THEME_BOOT_SCRIPT } from "@/components/landing/theme";
+import { SESSION_HINT_BOOT_SCRIPT } from "@/lib/auth/session-hint";
 
 const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
@@ -30,6 +31,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Sets the landing page theme (saved choice, else the system's) before first paint: no flash. */}
         <Script id="theme-boot" strategy="beforeInteractive">
           {THEME_BOOT_SCRIPT}
+        </Script>
+        {/* Lets public pages show "Go to dashboard" to signed-in visitors before first paint. */}
+        <Script id="session-hint-boot" strategy="beforeInteractive">
+          {SESSION_HINT_BOOT_SCRIPT}
         </Script>
         <QueryProvider>
           <ToastProvider>

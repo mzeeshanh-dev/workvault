@@ -25,7 +25,7 @@ test("anonymous visitor: landing renders cleanly, demo runs locally, theme persi
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("The work log that remembers");
-  await expect(page.getByTestId("main-cta").first()).toHaveAttribute("href", "/register");
+  await expect(page.getByTestId("main-cta").filter({ visible: true }).first()).toHaveAttribute("href", "/register");
 
   // The hero demo structures the sample note without any network request.
   const before = apiCalls.length;
@@ -72,6 +72,17 @@ test("mobile: menu opens, closes with Escape, and has no horizontal overflow", a
 test("signed-in user sees the way back into the app", async ({ page }) => {
   await registerUser(page);
   await page.goto("/");
-  await expect(page.getByTestId("main-cta").first()).toHaveText(/Open your dashboard/);
-  await expect(page.getByTestId("main-cta").first()).toHaveAttribute("href", "/dashboard");
+  await expect(page.getByTestId("main-cta").filter({ visible: true }).first()).toHaveText(/Go to dashboard/);
+  await expect(page.getByTestId("main-cta").filter({ visible: true }).first()).toHaveAttribute("href", "/dashboard");
+
+  // Known before /auth/me answers: still correct when that request never returns.
+  await page.route("**/api/v1/auth/me", () => new Promise(() => {}));
+  await page.reload();
+  await expect(page.getByTestId("main-cta").filter({ visible: true }).first()).toHaveText(/Go to dashboard/);
+  await expect(page.getByRole("link", { name: "Sign in", exact: true }).filter({ visible: true })).toHaveCount(1); // footer only
+  await page.unroute("**/api/v1/auth/me");
+
+  // A signed-in visitor is sent on from the sign-in form.
+  await page.goto("/login");
+  await expect(page).toHaveURL(/\/dashboard$/);
 });

@@ -87,6 +87,10 @@ async function toError(res: Response): Promise<ApiError> {
   );
 }
 
+function notifySessionExpired(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+}
+
 async function request(path: string, options: RequestOptions = {}): Promise<Response> {
   let res: Response;
   try {
@@ -103,7 +107,9 @@ async function request(path: string, options: RequestOptions = {}): Promise<Resp
         res = await send(path, options);
         if (res.status !== 401) return res;
       }
-      if (typeof window !== "undefined") window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      notifySessionExpired();
+    } else if (error.code === "SESSION_REVOKED") {
+      notifySessionExpired();
     }
   }
   return res;

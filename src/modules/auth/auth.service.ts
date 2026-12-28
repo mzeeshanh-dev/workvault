@@ -92,38 +92,7 @@ export class AuthService {
 
     const passwordHash = await hashPassword(input.password);
 
-    const user = await User.create({
-      email,
-      name: input.name.trim(),
-      passwordHash,
-      systemRole: "USER", // Public registration never grants SUPER_ADMIN
-      status: "active",
-      timezone: input.timezone || "UTC",
-    });
-
-    const wsName = input.workspaceName?.trim() || `${input.name.trim()}'s Workspace`;
-    const baseSlug = slugify(wsName) || "workspace";
-    const wsSlug = (await Workspace.exists({ slug: baseSlug }))
-      ? `${baseSlug}-${crypto.randomBytes(3).toString("hex")}`
-      : baseSlug;
-
-    const workspace = await Workspace.create({
-      name: wsName,
-      slug: wsSlug,
-      ownerId: user._id,
-      isPersonal: true,
-      settings: { allowMemberInvites: true, defaultRole: "MEMBER" },
-    });
-
-    await WorkspaceMember.create({
-      workspaceId: workspace._id,
-      userId: user._id,
-      role: "WORKSPACE_OWNER",
-      joinedAt: new Date(),
-    });
-
-    user.activeWorkspaceId = workspace._id;
-    await user.save();
+    const { user, workspace } = await this.createAccount(input, email, passwordHash);
 
     const tokens = await this.createSession({
       userId: user._id,
@@ -166,6 +135,63 @@ export class AuthService {
   }
 
   /**
+   * Creates the user with their personal workspace. If a later step fails, the earlier records are
+   * removed: a user without a workspace could sign in but never use the app.
+   */
+  private async createAccount(input: RegisterInput, email: string, passwordHash: string) {
+    let user;
+    try {
+      user = await User.create({
+        email,
+        name: input.name.trim(),
+        passwordHash,
+        systemRole: "USER", // Public registration never grants SUPER_ADMIN
+        status: "active",
+        timezone: input.timezone || "UTC",
+      });
+    } catch (err) {
+      // Two sign-ups with the same address at once: the unique index rejects the second.
+      if ((err as { code?: number }).code === 11000) throw new ConflictError("An account with this email already exists", "EMAIL_EXISTS");
+      throw err;
+    }
+
+    try {
+      const wsName = input.workspaceName?.trim() || `${input.name.trim()}'s Workspace`;
+      const baseSlug = slugify(wsName) || "workspace";
+      const wsSlug = (await Workspace.exists({ slug: baseSlug }))
+        ? `${baseSlug}-${crypto.randomBytes(3).toString("hex")}`
+        : baseSlug;
+
+      const workspace = await Workspace.create({
+        name: wsName,
+        slug: wsSlug,
+        ownerId: user._id,
+        isPersonal: true,
+        settings: { allowMemberInvites: true, defaultRole: "MEMBER" },
+      });
+
+      await WorkspaceMember.create({
+        workspaceId: workspace._id,
+        userId: user._id,
+        role: "WORKSPACE_OWNER",
+        joinedAt: new Date(),
+      });
+
+      user.activeWorkspaceId = workspace._id;
+      await user.save();
+
+      return { user, workspace };
+    } catch (err) {
+      await Promise.allSettled([
+        WorkspaceMember.deleteMany({ userId: user._id }),
+        Workspace.deleteMany({ ownerId: user._id }),
+        User.deleteOne({ _id: user._id }),
+      ]);
+      throw err;
+    }
+  }
+
+  /**
    * Verifies credentials, enforces lockout and suspension, and opens a new session.
    */
   async login(input: LoginInput): Promise<AuthTokens> {
@@ -188,14 +214,16 @@ export class AuthService {
 
     const isValidPassword = await verifyPassword(input.password, user.passwordHash);
     if (!isValidPassword) {
-      const attempts = (user.failedLoginAttempts || 0) + 1;
-      const update: Record<string, unknown> = { failedLoginAttempts: attempts };
+      const counted = await User.findOneAndUpdate(
+        { _id: user._id },
+        { $inc: { failedLoginAttempts: 1 } },
+        { returnDocument: "after", projection: { failedLoginAttempts: 1 } }
+      ).lean();
+      const attempts = counted?.failedLoginAttempts ?? 1;
       if (attempts >= MAX_FAILED_ATTEMPTS) {
-        update.lockoutUntil = new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000);
-        update.failedLoginAttempts = 0;
+        await User.updateOne({ _id: user._id }, { $set: { lockoutUntil: new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000), failedLoginAttempts: 0 } });
         logger.warn("Account locked after failed logins", { userId: user._id.toString() });
       }
-      await User.updateOne({ _id: user._id }, { $set: update });
       await AuditLog.create({
         actorId: user._id,
         actorEmail: user.email,

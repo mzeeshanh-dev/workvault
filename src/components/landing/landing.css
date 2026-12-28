@@ -272,3 +272,19 @@ html[data-theme="dark"] body:has(.lp) {
     transition: none;
   }
 }
+
+/*
+ * Signed-in vs signed-out header buttons. All variants are in the static HTML; `<html data-auth>`
+ * (set before first paint) picks one, so nothing flashes or jumps.
+ */
+.lp [data-when] {
+  display: none;
+}
+html:not([data-auth]) .lp [data-when="guest"],
+html[data-auth="user"] .lp [data-when="user"],
+html[data-auth="admin"] .lp [data-when="admin"] {
+  display: contents;
+}
+html:not([data-auth]) .lp li[data-when="guest"] {
+  display: list-item;
+}

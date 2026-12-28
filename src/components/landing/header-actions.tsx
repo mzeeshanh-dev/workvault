@@ -4,27 +4,31 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ArrowRight, Menu, X } from "lucide-react";
-import { useAuth } from "@/providers/auth-provider";
 import { homePathFor } from "@/lib/auth/areas";
 import { cn } from "@/lib/utils";
 import { NAV_LINKS, REPO_URL } from "@/components/landing/content";
 import { ThemeToggle } from "@/components/landing/theme-toggle";
 import { ButtonLink, GitHubMark } from "@/components/landing/ui";
 
-/** The main call to action: start for visitors, back into the app for signed-in users. */
-export function useMainAction(): { href: string; label: string; signedIn: boolean } {
-  const { user } = useAuth();
-  if (user) return { href: homePathFor(user.systemRole), label: user.systemRole === "SUPER_ADMIN" ? "Open admin console" : "Open your dashboard", signedIn: true };
-  return { href: "/register", label: "Start your work log", signedIn: false };
-}
+/** The main call to action per visitor: sign up, or straight back into the app. */
+const MAIN_ACTIONS = [
+  { when: "guest", href: "/register", label: "Start your work log" },
+  { when: "user", href: homePathFor("USER"), label: "Go to dashboard" },
+  { when: "admin", href: homePathFor("SUPER_ADMIN"), label: "Go to admin console" },
+] as const;
 
 export function MainActionLink({ className, tone = "primary", withArrow }: { className?: string; tone?: "primary" | "secondary"; withArrow?: boolean }) {
-  const action = useMainAction();
   return (
-    <ButtonLink href={action.href} tone={tone} className={className} data-testid="main-cta">
-      {action.label}
-      {withArrow && <ArrowRight className="h-4 w-4" aria-hidden />}
-    </ButtonLink>
+    <>
+      {MAIN_ACTIONS.map((action) => (
+        <span key={action.when} data-when={action.when}>
+          <ButtonLink href={action.href} tone={tone} className={className} data-testid="main-cta">
+            {action.label}
+            {withArrow && <ArrowRight className="h-4 w-4" aria-hidden />}
+          </ButtonLink>
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -70,14 +74,13 @@ export function NavLinks() {
 
 /** Right side of the header: sign in, theme, GitHub, main action; a menu button on phones. */
 export function HeaderActions() {
-  const { user } = useAuth();
   return (
     <div className="flex items-center gap-2">
-      {!user && (
+      <span data-when="guest">
         <Link href="/login" className="hidden h-11 items-center rounded-md px-3 text-sm text-lp-muted transition-colors hover:text-lp-ink lg:flex">
           Sign in
         </Link>
-      )}
+      </span>
       <a href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="WorkVault on GitHub" className="lp-btn hidden h-11 w-11 items-center justify-center rounded-md border border-lp-line text-lp-muted hover:border-lp-ink/30 hover:text-lp-ink sm:flex">
         <GitHubMark />
       </a>
@@ -93,7 +96,6 @@ function MobileMenu() {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const { user } = useAuth();
 
   useEffect(() => {
     if (!open) return;
@@ -166,14 +168,12 @@ function MobileMenu() {
                   </a>
                 </li>
               ))}
-              {!user && (
-                <li>
+                <li data-when="guest">
                   <Link href="/login" onClick={() => setOpen(false)} className="flex h-14 items-center justify-between font-display text-2xl text-lp-ink">
                     Sign in
                     <ArrowRight className="h-4 w-4 text-lp-subtle" aria-hidden />
                   </Link>
                 </li>
-              )}
             </ul>
             <div className="mt-6 flex items-center gap-3">
               <ThemeToggle />
