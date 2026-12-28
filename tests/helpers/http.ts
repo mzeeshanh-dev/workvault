@@ -32,7 +32,7 @@ export class TestClient {
   }
 
   async call<P extends Record<string, string>>(
-    handler: (req: NextRequest, ctx: { params: P }) => Promise<Response>,
+    handler: (req: NextRequest, ctx: { params: Promise<P> }) => Promise<Response>,
     method: string,
     path: string,
     body?: unknown,
@@ -58,7 +58,7 @@ export class TestClient {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
 
-    const res = await handler(req, { params });
+    const res = await handler(req, { params: Promise.resolve(params) });
     for (const raw of res.headers.getSetCookie()) {
       const [pair, ...attrs] = raw.split(";").map((s) => s.trim());
       const eq = pair.indexOf("=");

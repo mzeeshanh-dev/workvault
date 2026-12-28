@@ -46,7 +46,7 @@ Accepted trade-off: a stolen token used within the 15 s grace window receives th
 - 8–128 characters (zod).
 - 5 failures → 15-minute lockout (stored in MongoDB, so it holds across serverless instances).
 - Unknown emails run a dummy hash verification, so timing does not reveal registered emails; suspended accounts are reported only after a correct password.
-- Per-IP rate limits: login 15/min, register 10/min, refresh 60/min (in-memory, best-effort per instance).
+- Rate limits are **durable and shared across serverless instances** (`lib/security/rate-limit.ts`: fixed-window counters in the MongoDB `ratelimitbuckets` collection, one atomic `$inc` upsert per request, TTL cleanup). Per IP: login 20 / 15 min, register 10 / hour, refresh 60 / min. Per user: AI actions 30 / min, Ask AI 12 / min, Groq key add/test 10 / min, uploads 30 / min, exports 20 / min. Policies are declared once in `RATE_LIMITS` and attached with `authedRoute(..., { rateLimit })`.
 
 ## CSRF (`lib/security/csrf.ts`)
 
@@ -59,20 +59,27 @@ Combined with SameSite=Lax cookies. Previously only login and register were chec
 
 ## Authorization matrix
 
-| Role | Read | Create/edit projects & documents, upload | Delete own files | Delete any file / delete projects |
-|---|---|---|---|---|
-| VIEWER | ✓ | ✗ | ✗ | ✗ |
-| MEMBER | ✓ | ✓ | ✓ | ✗ |
-| WORKSPACE_ADMIN / OWNER | ✓ | ✓ | ✓ | ✓ |
+| Role | Read | Create projects, entries, notes; upload | Edit/delete **own** entries and files | Edit/delete **anyone's** entries and files | Delete projects |
+|---|---|---|---|---|---|
+| VIEWER | ✓ | ✗ | ✗ | ✗ | ✗ |
+| MEMBER | ✓ | ✓ | ✓ | ✗ | ✗ |
+| WORKSPACE_ADMIN / OWNER | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-Groq credentials and AI usage are personal to the user, not the workspace.
+Groq credentials, AI usage and assistant conversations are personal to the user, not the workspace.
+
+### Tenant scoping
+
+Every tenant-scoped service receives an `AccessScope` (`lib/security/access-scope.ts`) built by `scopeFrom(auth)` from the verified session — never from request parameters — and every query includes its `workspaceId` (and, for the assistant, the server-resolved project list). Records from another workspace are reported as **404** (indistinguishable from "does not exist"). `assertCanModify(scope, ownerId)` enforces the own-vs-anyone rule above. The assistant's tools receive the scope from the server; the model can only narrow it to a project already in scope (`tests/integration/isolation.test.ts`, `tests/integration/assistant.test.ts`).
 
 ## Other controls
 
 - Input validation with zod on every body and query; ObjectIds validated (400, not 500).
 - User search input is regex-escaped (prevents regex injection / ReDoS).
 - Secrets: `lib/config/env.ts` refuses missing or placeholder secrets when `NODE_ENV=production` (the old code silently used hard-coded fallbacks).
-- `Cache-Control: no-store` on every API response; all API routes `force-dynamic`.
+- `Cache-Control: no-store` on every API response and download; all API routes `force-dynamic`.
+- Security headers on every response (`next.config.mjs`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`, `Cross-Origin-Opener-Policy`; `X-Powered-By` removed; the image optimizer is disabled (not used). A Content-Security-Policy is **not** set yet (Next.js inline scripts need nonces) — see the known issues in [QA_VERIFICATION_REPORT.md](QA_VERIFICATION_REPORT.md).
+- JSON bodies are capped at 256 KB before parsing (`readJson`), bounding validation work.
+- CSV exports neutralize spreadsheet formulas (`=`, `+`, `-`, `@` prefixes).
 - Audit log entries for registration, login, project/document/file changes, suspensions.
 - Link insertion in the editor accepts only `http`, `https` and `mailto`; AI output is inserted as text nodes, never HTML.
 

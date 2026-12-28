@@ -10,7 +10,6 @@ import {
   hashRefreshToken,
 } from "@/lib/security/tokens";
 import { hashPassword, verifyPassword } from "@/lib/security/password";
-import { checkRateLimit } from "@/lib/security/rate-limit";
 
 describe("AES-256-GCM Encryption", () => {
   it("should encrypt and decrypt plaintext accurately", () => {
@@ -152,25 +151,6 @@ describe("Password Hashing & Verification", () => {
     await expect(hashPassword("short")).rejects.toThrow();
   });
 });
-
-describe("Rate Limiter", () => {
-  it("should allow requests within limit and throttle when exceeded", () => {
-    const id = `test_ip_${Date.now()}`;
-    const opts = { windowMs: 5000, max: 3, keyPrefix: "unit" };
-
-    const res1 = checkRateLimit(id, opts);
-    expect(res1.remaining).toBe(2);
-
-    const res2 = checkRateLimit(id, opts);
-    expect(res2.remaining).toBe(1);
-
-    const res3 = checkRateLimit(id, opts);
-    expect(res3.remaining).toBe(0);
-
-    expect(() => checkRateLimit(id, opts)).toThrow();
-  });
-});
-
 
 describe("CSRF origin validation", () => {
   const make = (method: string, headers: Record<string, string>) =>

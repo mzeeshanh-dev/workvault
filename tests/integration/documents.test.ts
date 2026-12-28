@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, beforeAll } from "vitest";
 import mongoose from "mongoose";
-import { useTestDatabase } from "../helpers/db";
+import { setupTestDatabase } from "../helpers/db";
 import { TestClient } from "../helpers/http";
 import { POST as register } from "@/app/api/v1/auth/register/route";
 import { GET as listProjects, POST as createProject } from "@/app/api/v1/projects/route";
@@ -21,7 +21,7 @@ import { ProjectDocument } from "@/infrastructure/database/models/ProjectDocumen
 import { DocumentVersion } from "@/infrastructure/database/models/DocumentVersion";
 import { WorkspaceMember } from "@/infrastructure/database/models/WorkspaceMember";
 
-useTestDatabase("documents");
+setupTestDatabase("documents");
 
 const paragraph = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 
@@ -249,11 +249,11 @@ describe("Listing, filtering, archiving, export", () => {
     await doc(client, pid, "One");
     await doc(client, pid, "Two");
     const res = await client.call(dashboard, "GET", "/api/v1/dashboard");
-    const data = res.json?.data as { projects: { active: number }; documents: { total: number; drafts: number }; recentDocuments: unknown[] };
+    const data = res.json?.data as { projects: { active: number }; notes: { total: number }; progress: { total: number }; timeline: unknown[] };
     expect(data.projects.active).toBe(1);
-    expect(data.documents.total).toBe(2);
-    expect(data.documents.drafts).toBe(2);
-    expect(data.recentDocuments).toHaveLength(2);
+    expect(data.notes.total).toBe(2);
+    expect(data.progress.total).toBe(0);
+    expect(data.timeline).toHaveLength(30);
   });
 });
 

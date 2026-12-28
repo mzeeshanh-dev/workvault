@@ -2,172 +2,152 @@
 
 # WorkVault
 
-**A private, AI-assisted home for engineering work documentation.**
+**A personal engineering memory.** Write what you worked on in your own words; WorkVault keeps it, structures it, makes it searchable, and answers questions about your real past work — with sources.
 
-Write structured project docs, keep files safe, track progress, and bring your own AI keys.
-
-![Next.js](https://img.shields.io/badge/Next.js-14-black)
+![Next.js](https://img.shields.io/badge/Next.js-15-black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue)
-![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-green)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%209-green)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 
 </div>
 
 ---
 
-## Table of contents
+## Contents
 
 - [Why WorkVault](#why-workvault)
-- [Who it is for](#who-it-is-for)
-- [Features](#features)
-- [Tech stack](#tech-stack)
+- [What it does](#what-it-does)
+- [Tech stack and architecture](#tech-stack-and-architecture)
 - [Getting started](#getting-started)
-- [Project structure](#project-structure)
+- [Configuration](#configuration)
+- [Using it](#using-it)
+- [Testing](#testing)
+- [Deployment (Vercel)](#deployment-vercel)
+- [Known limitations](#known-limitations)
 - [Documentation](#documentation)
-- [Milestones](#milestones)
-- [Roadmap](#roadmap)
-- [Security](#security)
-- [Contributing](#contributing)
 - [License](#license)
 
 ## Why WorkVault
 
-Engineering work usually lives in too many places: notes in one app, status updates in chat, files in a shared drive, and progress reports rebuilt from memory every week. Context gets lost, and writing it all up is tedious.
+Developers work on several projects at once: features, bug fixes, API changes, investigations, decisions. Months later the details are gone, and status reports, interview answers or handovers get rebuilt from memory. Writing formal documentation after every task is tedious, so it rarely happens.
 
-WorkVault puts it in one place:
+WorkVault makes recording cheap and retrieval reliable:
 
-- **Document once, reuse everywhere.** Structured project docs with a rich editor, autosave and full version history.
-- **Reporting without the grind.** Log daily progress and turn it into weekly or monthly reports, with an AI summary if you want one.
-- **AI on your terms.** There is no shared server key and no data sent to a vector database. You add your own Groq API keys (stored encrypted), and the AI only works on the text you choose or on your own records.
-- **Private by default.** Files sit in private storage, workspaces are role-based, and even the platform admin cannot read your content.
+- **Capture in seconds.** Pick a project, type a rough note in English, Urdu, Roman Urdu or a mix, save. Your words are stored exactly as written.
+- **AI structures, never rewrites history.** Groq extracts a summary, work items with honest statuses (implemented / in progress / investigated / planned / unresolved), bugs, modules, APIs, technologies and decisions. If AI fails, the note is still saved.
+- **Your documents count too.** Upload existing PDFs, Word, Excel, CSV or Markdown files; their text and source-linked knowledge become searchable. Plans in a document are never treated as completed work.
+- **Ask, and get evidence.** "What did I implement in Greenbot regarding seller credentials?" — the assistant searches your records with server-side tools and cites the exact entry, date, file and page.
+- **Your keys, your data.** Each user brings their own Groq API keys (encrypted, used round-robin). Workspaces are isolated, and even the platform admin cannot read your content.
 
-## Who it is for
+## What it does
 
-- Engineers and small teams who need clean, searchable project documentation.
-- Anyone who writes regular progress or status reports.
-- People who want AI writing help without handing over a shared API key or a whole knowledge base.
-
-## Features
-
-| Area | What you get |
+| Area | Highlights |
 |---|---|
-| **Auth & sessions** | Register/login, short-lived JWT access tokens, rotating hashed refresh tokens, CSRF origin checks, durable lockout |
-| **Workspaces & RBAC** | Owner / Admin / Member / Viewer roles; a personal workspace on sign-up; workspace switching |
-| **Projects & documents** | Tiptap rich-text editor (tables, task lists, links, alignment), search, filters, archive |
-| **Autosave & versions** | Optimistic concurrency, automatic checkpoints, restore any version |
-| **Export** | DOCX and Markdown (server-side), PDF via browser print |
-| **Templates** | Built-in, custom, or uploaded (.docx / .md / .txt); document categories |
-| **Progress reports** | Daily / weekly / monthly entries, configurable columns, AI summary, PDF/Word export |
-| **Groq integration** | Per-user encrypted multi-key storage (AES-256-GCM), usage monitoring, quota-group routing at 97% |
-| **AI writing assistant** | Rewrite selected text; AI Documenter turns rough notes into structured sections |
-| **Records assistant** | "Ask AI" over your own docs and progress, scoped to one project or all, with citations |
-| **File vault** | Private Cloudinary storage with folders |
-| **Dashboard & admin** | Real-data dashboard; Super Admin can suspend/reactivate accounts only |
+| **Daily Progress** | Quick capture (today preselected, last project/module remembered), project **modules**, **same-day merge** (only new details added, then re-structured by AI), AI enrichment with validated output, idempotent saves, edit history with conflict detection, full-text timeline search, time-zone-correct work dates |
+| **Documents** | Direct signed uploads to private Cloudinary storage; content verification (not the browser MIME type); ZIP-bomb protection; extraction with page / section / sheet+row locations; AI knowledge with provenance; duplicate detection; reliable deletion that also removes extracted knowledge |
+| **Ask AI** | Groq tool calling over five scoped retrieval tools; project dropdown with **All projects**; citations to real records; honest "not in your records"; **Interview recall** mode |
+| **Reports** | One-click periods, live preview, **cover page + cover letter + executive summary**, per-project columns, module filter, **landscape or portrait**; export **PDF, Word, CSV, Markdown** built only from saved entries |
+| **Project context export** | Markdown brief for Claude Code and other AI coding agents, built from records with sources and explicit gaps |
+| **Groq keys** | Multiple keys per user, AES-256-GCM encrypted, atomic round-robin across serverless instances, cooldowns on 429/403/5xx, invalidation on 401, bounded failover, usage dashboard |
+| **Dashboard** | Quick capture, line charts (entries vs items done, busiest projects, your AI usage), recent work, outstanding items, accomplishments, uploads |
+| **Super Admin console** | Overview KPIs and charts, users (suspend, promote, sign out everywhere), live activity incl. failed sign-ins, first-party traffic, AI usage, persisted error logs, and an ops AI assistant — metadata only. Vercel Web Analytics installed |
+| **Notes** | Rich-text project notes (Tiptap) with templates, autosave, versions and AI writing helpers |
+| **Platform** | Multi-user auth with refresh-token rotation and reuse detection, workspace RBAC, durable rate limiting, security headers, maintenance cron |
 
-> WorkVault is deliberately **not** a RAG or chatbot product. The records assistant uses MongoDB text indexes and date filters, not embeddings or vector search.
+## Tech stack and architecture
 
-## Tech stack
+Next.js 15 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS · TanStack Query · Tiptap · MongoDB + Mongoose 9 · Zod 4 · jose · Argon2 · Cloudinary · Groq (OpenAI-compatible API via `fetch`) · unpdf / mammoth / JSZip (parsing) · pdfkit / docx (exports) · Vitest · Playwright
 
-Next.js 14 (App Router, modular monolith) · React 18 · TypeScript · Tailwind CSS · TanStack Query · Tiptap · MongoDB + Mongoose · Zod · jose (JWT) · Argon2 · Cloudinary · Groq (via `fetch`) · Vitest · Playwright
+A modular monolith on Vercel. Routes are thin (`authedRoute`: CSRF → session → role → rate limit → handler → `no-store`); business logic lives in service classes; all distributed state (rotation counter, rate limits, processing leases, deletion state) is stored in MongoDB.
+
+```
+src/
+  app/            pages and API routes (api/v1)
+  components/     UI by feature: progress, library, assistant, reports, dashboard, projects, notes, settings, ui
+  hooks/          TanStack Query hooks per feature
+  infrastructure/ Mongoose models + indexes, MongoDB connection, Cloudinary adapter
+  lib/            route wrapper, security, crypto, time zones, validation, API client
+  modules/        services: progress, ingestion, files, groq, assistant, reports, projects, maintenance, …
+scripts/          db:ensure-indexes, db:migrate, maintenance, admin:create, keys:rotate
+tests/            unit, integration (real MongoDB), e2e (Playwright)
+docs/             detailed documentation
+```
+
+See [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md).
 
 ## Getting started
 
-**Requirements:** Node.js >= 20.11 and MongoDB (local, Docker via `docker-compose.dev.yml`, or Atlas).
+**Requirements:** Node.js ≥ 20.11 and MongoDB 6+ (local `mongod`, `docker compose -f docker-compose.dev.yml up -d`, or Atlas).
 
 ```bash
 git clone <your-repo-url>
 cd WorkVault
 npm install
-cp .env.example .env.local   # then fill in your values
-npm run dev                  # http://localhost:3000
+cp .env.example .env.local     # development runs with defaults; fill in Cloudinary to enable uploads
+npm run db:seed                # indexes + migration + Super Admin from ADMIN_* variables
+npm run dev                    # http://localhost:3000  (npm run dev:https to open it from other devices)
 ```
 
-Development runs without an env file. Production rejects missing or placeholder secrets. See [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md).
+Upgrading an existing database from an earlier version: `npm run db:migrate` once (idempotent; old progress rows become entries, nothing is discarded).
 
-After signing in, add your Groq key under **Settings → AI providers** to enable the AI features.
+## Configuration
 
-### Scripts
+All variables are listed in [`.env.example`](.env.example) and [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md). Production refuses missing or placeholder secrets.
 
-| Command | Purpose |
+| Group | Variables |
 |---|---|
-| `npm run dev` / `build` / `start` | Run the app |
-| `npm run lint` / `typecheck` | Static checks |
-| `npm test` | Unit + integration tests (needs MongoDB) |
-| `npm run test:e2e` | Playwright tests (needs a fresh build) |
-| `npm run admin:create` | Create a Super Admin |
-| `npm run db:ensure-indexes` | Ensure DB indexes (run after deploying to Atlas) |
-| `npm run keys:rotate` | Rotate the encryption key |
-| `npm run storage:cleanup` | Remove orphaned storage files |
+| App | `NEXT_PUBLIC_APP_URL` |
+| Database | `MONGODB_URI` |
+| Auth | `ACCESS_TOKEN_SECRET`, `REFRESH_TOKEN_PEPPER` (+ optional issuer/audience) |
+| Encryption | `APP_ENCRYPTION_KEY` (64 hex), `APP_ENCRYPTION_KEY_ID`, `APP_ENCRYPTION_PREVIOUS_KEYS` (rotation only) |
+| Cloudinary | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `FILE_MAX_BYTES` |
+| Groq | `GROQ_DEFAULT_MODEL`, `GROQ_TIMEOUT_MS` — no server key; users add their own |
+| Cron | `CRON_SECRET` (protects the maintenance endpoint) |
+| Admin seed | `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` — used by `npm run db:seed` (keep in `.env`, never commit) |
 
-## Project structure
+## Using it
 
+1. **Add Groq keys** — Settings → AI providers. Add one or more keys (e.g. from different Groq accounts); each is tested and encrypted. Requests rotate 1 → 2 → 3 → … automatically; rate-limited or failing keys are skipped until their cooldown ends. → [docs/GROQ_CONFIGURATION.md](docs/GROQ_CONFIGURATION.md), [docs/GROQ_QUOTA_ROUTING.md](docs/GROQ_QUOTA_ROUTING.md)
+2. **Set your time zone** — Settings → Account (detected at registration). It decides each note's work date and report boundaries.
+3. **Record progress** — Daily Progress: choose the project, write, save. → [docs/DAILY_PROGRESS.md](docs/DAILY_PROGRESS.md)
+4. **Upload documents** — Project → Documents, or the Documents page. Watch the status: *Indexed*, *No readable text* (scanned), *Duplicate*, *Failed* (with Reprocess). → [docs/DOCUMENT_INGESTION.md](docs/DOCUMENT_INGESTION.md), [docs/CLOUDINARY_STORAGE.md](docs/CLOUDINARY_STORAGE.md)
+5. **Ask AI** — choose a project or All projects; switch to Interview recall to prepare explanations of real work. → [docs/RECORDS_ASSISTANT.md](docs/RECORDS_ASSISTANT.md)
+6. **Administer** — Super Admins get **Admin** in the sidebar. → [docs/ADMIN_CONSOLE.md](docs/ADMIN_CONSOLE.md)
+7. **Export** — Reports (PDF/Word/CSV/Markdown) or "Export context for AI agents" on a project. → [docs/PROGRESS_REPORTS.md](docs/PROGRESS_REPORTS.md)
+8. **Delete safely** — deleting a document removes the Cloudinary file and its extracted knowledge; failures are shown and retryable. → [docs/DOCUMENT_DELETION_LIFECYCLE.md](docs/DOCUMENT_DELETION_LIFECYCLE.md)
+
+## Testing
+
+```bash
+npm run typecheck && npm run lint
+npm test                          # unit + integration (needs MongoDB)
+npm run build && npm run test:e2e # Playwright against the production build
 ```
-app/             Routes: (auth), (dashboard), api/v1
-components/      UI components (editor, layout, settings, files)
-modules/         Business logic per domain (*.service.ts)
-infrastructure/  Mongoose models and storage (Cloudinary)
-lib/             HTTP wrapper, security, API client, AI helpers
-hooks/           React hooks (e.g. autosave)
-scripts/         Admin and maintenance scripts
-tests/           unit, integration, e2e
-docs/            Detailed documentation
-```
 
-Route handlers stay thin: `lib/http/route.ts` runs CSRF → auth → role → handler → `no-store`.
+Current results: 106 unit + 133 integration + 14 end-to-end tests passing; production build passing; `npm audit --omit=dev` clean. Groq and Cloudinary are **mocked** in tests (realistic response shapes and failures); a real-provider smoke test is described in [docs/TESTING.md](docs/TESTING.md).
+
+## Deployment (Vercel)
+
+1. Create MongoDB Atlas and Cloudinary accounts.
+2. Import the repo into Vercel; set the environment variables for Production and Preview separately.
+3. Run `npm run db:migrate` (existing databases) and `npm run db:ensure-indexes` against the production database.
+4. `vercel.json` schedules the maintenance cron (retries for deletions, document processing and AI enrichment); set `CRON_SECRET`.
+
+Details: [docs/VERCEL_DEPLOYMENT.md](docs/VERCEL_DEPLOYMENT.md).
+
+## Known limitations
+
+- Groq and Cloudinary integrations are verified only against mocks so far; run the smoke test with real credentials before relying on them.
+- No OCR (scanned PDFs are stored but not searchable); legacy `.doc`/`.xls` are not accepted.
+- PDF exports render Latin-1 only (Urdu script appears as "?"; use DOCX/CSV for those).
+- On Vercel Hobby the maintenance cron runs daily; users can retry immediately from the UI.
+- No Content-Security-Policy yet; no workspace invitation UI, password reset or email verification.
+
+Full list: [docs/QA_VERIFICATION_REPORT.md](docs/QA_VERIFICATION_REPORT.md).
 
 ## Documentation
 
-Everything detailed lives in [docs/](docs/), including `PRODUCT_SCOPE`, `SYSTEM_ARCHITECTURE`, `AUTHENTICATION_SECURITY`, `DATABASE_SCHEMA`, `API_REFERENCE`, `GROQ_CONFIGURATION`, `GROQ_QUOTA_ROUTING`, `AI_WRITING_ASSISTANT`, `RECORDS_ASSISTANT`, `CLOUDINARY_STORAGE`, `TESTING`, `VERCEL_DEPLOYMENT` and `AGENT_HANDOFF`.
-
-## Milestones
-
-| # | Milestone | Status |
-|---|---|---|
-| 1 | Project foundation and security infrastructure | ✅ Done |
-| 2 | Projects, documents, Tiptap editor, persistence | ✅ Done |
-| 3 | Autosave, concurrency, versions/restore, export | ✅ Done |
-| 4 | Groq credentials, usage monitoring, quota routing | ✅ Done (mock-verified) |
-| 5 | AI writing assistant | ✅ Done (mock-verified) |
-| 6 | Private Cloudinary file storage | ✅ Done (mock-verified) |
-| 7 | Dashboard and Super Admin | ✅ Done |
-| 8 | Templates, progress reports, AI Documenter, records assistant | ✅ Done (mock-verified) |
-| 9 | Real-credential smoke tests and production hardening | 🔜 Next |
-
-"Mock-verified" means tested against mocked Groq/Cloudinary; see [docs/QA_VERIFICATION_REPORT.md](docs/QA_VERIFICATION_REPORT.md).
-
-## Roadmap
-
-**Next up**
-- Upgrade dependencies with open advisories (Next 15/16, Tiptap 3, zod 4).
-- Verify Groq and Cloudinary with real credentials.
-- Shared rate-limit store (Redis/Upstash) instead of per-instance memory.
-
-**Product**
-- Workspace invitations and role-management UI.
-- Email verification and password reset.
-- Real-time collaborative editing (currently revision checks).
-
-**Quality**
-- Tighter refresh-token grace-window handling.
-- Better quota grouping (Groq does not expose org IDs).
-- Larger payload support for save-on-navigate (limited to 64 KB today).
-- Wider E2E coverage and a CI pipeline.
-
-**Postponed on purpose:** vector databases, embeddings, Qdrant/Ollama, hybrid retrieval.
-
-## Security
-
-- Use HTTPS in production, set `NEXT_PUBLIC_APP_URL` correctly, and use different secrets per environment.
-- Scope the MongoDB user to a single database.
-- API keys are encrypted at rest; the Super Admin role has no content access.
-
-Details: [docs/AUTHENTICATION_SECURITY.md](docs/AUTHENTICATION_SECURITY.md). To report a vulnerability, please contact the maintainer privately rather than opening a public issue.
-
-## Contributing
-
-1. Fork the repo and create a branch.
-2. Run `npm run lint`, `npm run typecheck` and `npm test` before opening a pull request.
-3. Keep route handlers thin and put business logic in `modules/*`.
+[Product scope](docs/PRODUCT_SCOPE.md) · [Architecture](docs/SYSTEM_ARCHITECTURE.md) · [Database](docs/DATABASE_SCHEMA.md) · [API](docs/API_REFERENCE.md) · [Security](docs/AUTHENTICATION_SECURITY.md) · [Daily progress](docs/DAILY_PROGRESS.md) · [Ingestion](docs/DOCUMENT_INGESTION.md) · [Cloudinary](docs/CLOUDINARY_STORAGE.md) · [Deletion lifecycle](docs/DOCUMENT_DELETION_LIFECYCLE.md) · [Groq](docs/GROQ_CONFIGURATION.md) · [Key rotation](docs/GROQ_QUOTA_ROUTING.md) · [Assistant](docs/RECORDS_ASSISTANT.md) · [Reports](docs/PROGRESS_REPORTS.md) · [Notes](docs/NOTES.md) · [Deployment](docs/VERCEL_DEPLOYMENT.md) · [Environment](docs/ENVIRONMENT_VARIABLES.md) · [Local development](docs/LOCAL_DEVELOPMENT.md) · [Testing](docs/TESTING.md) · [QA report](docs/QA_VERIFICATION_REPORT.md) · [Audit](docs/IMPLEMENTATION_AUDIT.md)
 
 ## License
 

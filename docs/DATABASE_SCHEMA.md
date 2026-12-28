@@ -1,72 +1,63 @@
-# Database Schema (MongoDB / Mongoose)
+# Database Schema (MongoDB / Mongoose 9)
 
-Models live in `infrastructure/database/models`. Indexes are synchronized with `npm run db:ensure-indexes` (Mongoose `syncIndexes`: creates missing, drops obsolete). In production `autoIndex` is off, so run that script after deploying schema changes.
+All tenant data carries `workspaceId`; every query is filtered by it. Indexes are defined in the schemas and applied with `npm run db:ensure-indexes` (production runs with `autoIndex: false`). Run `npm run db:migrate` once when upgrading an existing database.
 
-Indexes listed are those present after `db:ensure-indexes` on the local database (verified 2026-11-02). `_id` omitted.
+## Relationships
 
-## Identity
+```
+User ─┬─ WorkspaceMember ── Workspace ── Project ─┬─ ProgressEntry ── ProgressEntryVersion
+      │                                           ├─ File ─┬─ DocumentChunk   (owned by the file)
+      │                                           │        └─ KnowledgeItem   (owned by the file)
+      │                                           ├─ ProjectDocument ── DocumentVersion  (notes)
+      │                                           └─ Folder
+      ├─ GroqCredential ── QuotaGroup        (personal, not per workspace)
+      ├─ GroqRotationCursor, GroqUsageEvent  (personal)
+      └─ ChatConversation (per user + workspace; messages embed their cited sources)
+RateLimitBucket, Session, AuditLog, DocumentTemplate
+```
 
-### `users`
-`email` (unique, lowercase), `name`, `passwordHash` (Argon2id), `systemRole` (`USER` | `SUPER_ADMIN`), `status` (`active` | `suspended`), `activeWorkspaceId`, `failedLoginAttempts`, `lockoutUntil`, `lastLoginAt`, timestamps.
-Indexes: `email` unique.
+## Progress
 
-### `sessions`
-One per sign-in (`tokenFamilyId`). `refreshTokenHash` (HMAC-SHA256 of the current refresh token), `prevRefreshTokenHash` + `graceExpiresAt` + `replacementEncrypted` (15 s concurrency grace), `retiredTokenHashes` (last 50, theft detection), `rotationCount`, `isRevoked`, `revokedReason`, `revokedAt`, `expiresAt`, `lastUsedAt`, `userAgent`, `ipAddress`.
-Indexes: `refreshTokenHash` unique, `prevRefreshTokenHash` (sparse), `retiredTokenHashes`, `tokenFamilyId`, `{userId, isRevoked, lastUsedAt}`, TTL on `expiresAt`.
+**ProgressEntry** — `workspaceId, projectId, createdBy, updatedBy, originalInput (≤ 20 000, never overwritten by AI), workDate (YYYY-MM-DD in the author's zone), timezone (IANA), occurredAt (UTC), tags[], idempotencyKey?, insights{summary, description, workItems[{text, status: implemented|in_progress|investigated|planned|unresolved}], accomplishments[], featuresImplemented[], bugsFixed[], problemsInvestigated[], solutionsApplied[], modulesAffected[], apisAffected[], technologies[], databaseChanges[], decisions[], blockers[], pendingWork[], followUps[], keywords[]}, enrichment{status: pending|processing|completed|failed|skipped, attempts, model, error, errorCode, leaseUntil, lastAttemptAt, completedAt, sourceRevision}, revision, searchText (derived)`.
 
-### `workspaces`, `workspacemembers`
-Workspace: `name`, `slug`, `ownerId`, `isPersonal`, `settings`. Index `slug`, `{ownerId, isPersonal}`.
-Member: `workspaceId`, `userId`, `role` (`WORKSPACE_OWNER` | `WORKSPACE_ADMIN` | `MEMBER` | `VIEWER`). Indexes `{workspaceId, userId}` unique, `userId`.
-
-## Content
-
-### `projects`
-`workspaceId`, `createdBy`, `name`, `slug`, `description`, `objectives[]`, `status` (`planning` | `active` | `on_hold` | `completed` | `archived`), `startDate`, `endDate`, `technologies[]`, `stakeholders[]`, `modules[]`.
-Indexes: `{workspaceId, slug}` unique, `{workspaceId, status}`, `{workspaceId, createdAt}`.
-
-### `projectdocuments`
-| Field | Notes |
+| Index | Purpose |
 |---|---|
-| `workspaceId`, `projectId`, `createdBy`, `updatedBy` | Tenant and audit references |
-| `title` (≤200), `type` | `type` ∈ general, overview, architecture, decision, meeting, research, progress |
-| `content` | Tiptap JSON — **source of truth**, validated (root `doc`, ≤50k nodes, depth ≤40, ≤1 MB) |
-| `plainText`, `wordCount` | Always derived server-side from `content` |
-| `status` | `draft` / `published` / `archived` (+ `archivedAt`) |
-| `revision` | Optimistic-concurrency counter, +1 per persisted change |
-| `versionCount`, `lastVersionAt`, `lastVersionHash` | Snapshot bookkeeping (do not change `revision`/`updatedAt`) |
+| `{workspaceId, projectId, workDate:-1, createdAt:-1}` | project timeline, reports |
+| `{workspaceId, workDate:-1, createdAt:-1}` | all-project timeline, dashboard |
+| `{enrichment.status, enrichment.leaseUntil}` | retry sweeps |
+| `{createdBy, idempotencyKey}` unique, partial (string keys only) | duplicate-submission protection |
+| text `progress_entry_text` on `searchText` | full-text search (English stemming) |
 
-Indexes: `{workspaceId, projectId, status, updatedAt}`, `{workspaceId, status, updatedAt}`.
+**ProgressEntryVersion** — snapshot of `originalInput, workDate, tags, summary` before each edit; unique `{entryId, revision:-1}` (also serializes concurrent edits).
 
-### `documentversions`
-`documentId`, `workspaceId`, `projectId`, `versionNumber` (1, 2, 3 … per document), `revision`, `title`, `content`, `preview`, `wordCount`, `contentHash` (SHA-256 of title+content, dedupe), `reason` (`created` | `checkpoint` | `manual` | `restore` | `before_restore`), `savedBy`, `createdAt`. Legacy `sectionsSnapshot` is read as a fallback only.
-Indexes: `{documentId, versionNumber}` unique, `{workspaceId, documentId}`.
+## Documents
 
-## Files
+**File** — `originalFilename, extension, publicId (server-generated, unique), assetId, assetFolder, resourceType (raw|image), deliveryType (authenticated), format, mimeType (canonical for the extension), fileSize (from Cloudinary), checksum (server SHA-256), clientChecksum, ownerId, workspaceId, projectId, folderId, assetVersion, status (pending|ready|failed), uploadExpiresAt, lifecycle (active|deletion_pending|storage_deleted|deleted), ingestion{status: not_applicable|queued|processing|completed|no_text|duplicate|failed, knowledgeStatus, attempts, error, errorCode, leaseUntil, startedAt, completedAt, pageCount, chunkCount, knowledgeCount, charCount, truncated, model}, deletion{requestedAt, requestedBy?, attempts, lastError, storageDeletedAt, completedAt}`.
 
-### `folders`
-`workspaceId`, `projectId`, `parentFolderId`, `name`, `slug`, `createdBy`. Index `{workspaceId, projectId, parentFolderId, slug}` unique.
+Indexes: `{workspaceId, projectId, lifecycle, status, createdAt:-1}`, `{workspaceId, lifecycle, status, createdAt:-1}`, partial `{workspaceId, projectId, checksum}` and `{…, clientChecksum}` (duplicates), `{lifecycle, updatedAt}` (deletion sweep), `{ingestion.status, ingestion.leaseUntil}` (ingestion sweep), text on `originalFilename`.
 
-### `files`
-`originalFilename`, `publicId` (unique; `WorkVault/{userId}/{projectId}/{folderId|root}/{random}[.ext]`), `assetFolder`, `resourceType` (`image` | `raw`), `deliveryType` (`authenticated`), `format`, `mimeType`, `fileSize` (as reported by Cloudinary), `ownerId`, `workspaceId`, `projectId`, `folderId`, `assetVersion`, `status` (`pending` | `ready` | `failed`), `uploadExpiresAt`, `isDeleted`, `deletedAt`, `storageCleanupPending`.
-Indexes: `publicId` unique, `{workspaceId, projectId, isDeleted, status, createdAt}`, `{workspaceId, isDeleted, status, createdAt}`, partial `storageCleanupPending: true`.
+**DocumentChunk** — `workspaceId, projectId, fileId, ordinal, text (≤ 1 800 chars), location{label, page?, section?, sheet?, rowStart?, rowEnd?}`. Unique `{fileId, ordinal}`; `{workspaceId, projectId}`; text `chunk_text`.
 
-## Groq
+**KnowledgeItem** — `workspaceId, projectId, fileId (single owning source), type (implemented|planned|proposed|decision|bug_and_fix|technical_detail|api|database|technology|milestone|pending|reference), statement, excerpt (verbatim or empty), location, verification (documented_claim|stated|intent|uncertain), confidence, topics[], aiModel`. Indexes `{fileId}`, `{workspaceId, projectId, type}`, weighted text `knowledge_text` (statement 5, topics 4, excerpt 1). Each item has exactly one source, so deleting a file removes exactly its knowledge.
 
-### `groqcredentials` (per user)
-`userId`, `label`, `quotaGroupId`, `organizationName`, `encryptedKey {ciphertext, iv, tag, version}` (**`select: false`**), `maskedKey`, `keyFingerprint` (SHA-256, `select: false`, duplicate detection), `preferredModel`, `availableModels[]`, `modelsFetchedAt`, `isActive`, `isValid`, `connectionStatus`, `connectionMessage`, `lastTestedAt`, `lastUsedAt`, `lastErrorAt`.
-Indexes: `{userId, keyFingerprint}` unique, `{userId, isActive, isValid}`, `quotaGroupId`.
+## AI
 
-### `quotagroups` (per user and organization)
-`userId`, `organizationId` (normalized label), `name`, `status` (`ACTIVE` | `NEAR_LIMIT` | `COOLDOWN`), `statusReason`, `resumeAt`, `providerSnapshot` (last Groq headers: RPD limit/remaining/reset, TPM limit/remaining/reset, `observedAt`), `configuredLimits` (optional user-entered RPM/RPD/TPM/TPD), `lastSelectedAt`.
-Index `{userId, organizationId}` unique.
+**GroqCredential** — `userId, label, quotaGroupId, organizationName, encryptedKey{ciphertext, iv, tag, version} (select:false), maskedKey, keyFingerprint (SHA-256, select:false), preferredModel, availableModels[], isActive, isValid, connectionStatus (… | FORBIDDEN), connectionMessage, lastTestedAt, lastUsedAt, lastErrorAt, cooldownUntil, cooldownReason, consecutiveFailures`. Unique `{userId, keyFingerprint}`.
 
-### `groqusageevents`
-One per Groq call: `userId`, `credentialId`, `quotaGroupId`, `aiModel`, `purpose`, `promptTokens`, `completionTokens`, `totalTokens` (as reported by Groq; 0 on failure), `durationMs`, `statusCode`, `outcome`, `errorCode`, `timestamp`.
-Indexes: `{userId, timestamp}`, `{quotaGroupId, timestamp}`, TTL 90 days on `timestamp`.
+**QuotaGroup** — keys of one Groq organization: `status (ACTIVE|NEAR_LIMIT|COOLDOWN), resumeAt, providerSnapshot (rate-limit headers), configuredLimits`. Unique `{userId, organizationId}`.
 
-## `auditlogs`
-`actorId`, `action`, `targetType`, `targetId`, `workspaceId`, `metadata`, `createdAt`. Indexes `actorId`, `{workspaceId, createdAt}`, `{action, createdAt}`.
+**GroqRotationCursor** — `{userId (unique), counter}`; `$inc` gives each request its round-robin turn.
 
-## MongoDB ↔ Cloudinary consistency
+**GroqUsageEvent** — one per HTTP call: `userId, credentialId, quotaGroupId, aiModel, purpose, promptTokens, completionTokens, totalTokens, durationMs, statusCode, outcome (success|rate_limited|invalid_key|forbidden|model_error|provider_error|network_error|invalid_output), errorCode, attempt, timestamp`. No prompt content or keys. TTL 90 days.
 
-MongoDB is the source of truth. A file becomes `ready` only after the asset is verified in Cloudinary. Deletion marks the record first, then deletes the asset; failures leave `storageCleanupPending: true` for `npm run storage:cleanup`. Abandoned `pending` uploads expire after one hour and are cleaned by the same script.
+**ChatConversation** — `userId, workspaceId, title, projectIds[] (empty = all), messages[{role, content, sources[{ref, kind: progress|knowledge|document_chunk|file|note|project, title, projectId, projectName, date, timestamp, recordId, fileName, location, verification, href, excerpt}], insufficient, toolsUsed[], mode}]`. Index `{userId, workspaceId, updatedAt:-1}`.
+
+## Platform
+
+**RateLimitBucket** — `{key, windowStart}` unique, `count`, TTL on `expiresAt`.
+
+Unchanged from the previous iteration: User (incl. `timezone`, lockout fields), Session (hashed refresh tokens, rotation and reuse detection), Workspace, WorkspaceMember, Project (+ `repositoryUrl`, `deploymentUrl`), ProjectDocument, DocumentVersion, Folder, DocumentTemplate, AuditLog.
+
+## Transactions
+
+None are required. Cross-system consistency (Cloudinary ↔ MongoDB) uses idempotent state machines; concurrency uses atomic conditional updates (`findOneAndUpdate` with state/revision filters) and unique indexes. This works on Atlas replica sets and on a standalone local `mongod`.

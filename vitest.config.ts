@@ -24,7 +24,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./"),
+      "@": path.resolve(__dirname, "./src"),
       // `server-only` throws outside a React Server environment; tests run in plain Node.
       "server-only": path.resolve(__dirname, "./tests/helpers/server-only-stub.ts"),
     },

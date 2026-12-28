@@ -6,7 +6,13 @@
 export interface FakeCall {
   path: string;
   apiKey: string;
-  body?: { model?: string; max_completion_tokens?: number; messages?: Array<{ role: string; content: string }> };
+  body?: {
+    model?: string;
+    max_completion_tokens?: number;
+    messages?: Array<{ role: string; content: string | null; tool_calls?: unknown[]; tool_call_id?: string }>;
+    tools?: Array<{ function: { name: string } }>;
+    tool_choice?: string;
+  };
 }
 
 export interface FakeReply {
@@ -40,6 +46,30 @@ export function completion(content: string, usage = { prompt_tokens: 42, complet
       model: "llama-3.3-70b-versatile",
       choices: [{ index: 0, finish_reason: finishReason, message: { role: "assistant", content } }],
       usage: { ...usage, total_tokens: usage.prompt_tokens + usage.completion_tokens },
+    },
+  };
+}
+
+/** A completion that requests tool calls (OpenAI-compatible shape, as Groq returns it). */
+export function toolCalls(calls: Array<{ name: string; args: unknown; id?: string }>): FakeReply {
+  return {
+    status: 200,
+    headers: rateHeaders(),
+    body: {
+      id: "chatcmpl-tools",
+      model: "llama-3.3-70b-versatile",
+      choices: [
+        {
+          index: 0,
+          finish_reason: "tool_calls",
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: calls.map((c, i) => ({ id: c.id ?? `call_${i + 1}`, type: "function", function: { name: c.name, arguments: typeof c.args === "string" ? c.args : JSON.stringify(c.args) } })),
+          },
+        },
+      ],
+      usage: { prompt_tokens: 120, completion_tokens: 20, total_tokens: 140 },
     },
   };
 }

@@ -4,7 +4,7 @@
  */
 import "./_bootstrap";
 import mongoose from "mongoose";
-import { connectToDatabase } from "@/infrastructure/database/mongodb";
+import { connectToDatabase, disconnectFromDatabase } from "@/infrastructure/database/mongodb";
 import * as models from "@/infrastructure/database/models";
 
 async function main() {
@@ -24,4 +24,4 @@ main()
     console.error(err);
     process.exitCode = 1;
   })
-  .finally(() => mongoose.disconnect());
+  .finally(() => disconnectFromDatabase());

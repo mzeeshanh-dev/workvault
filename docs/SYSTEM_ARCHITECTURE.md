@@ -1,71 +1,58 @@
 # System Architecture
 
-## Shape
-
-A single Next.js 14 (App Router) application — a modular monolith — deployed on Vercel. There is no separate backend service.
+Next.js 15 (App Router, React 19) modular monolith deployed on Vercel, MongoDB Atlas via Mongoose 9, Cloudinary for private file storage, Groq (OpenAI-compatible API, called with `fetch`) for AI.
 
 ```
-Browser ──► Next.js pages (client components, TanStack Query)
+Browser ──HTTPS──► Next.js route handlers (src/app/api/v1/**)       ──► MongoDB Atlas
+   │                  │  authedRoute(): CSRF → session → role → rate limit → handler → no-store
+   │                  ▼
+   │               Services (src/modules/**)  ── one class per concern, injected dependencies
+   │                  ├── groq/        GroqGateway (round-robin + failover), credentials, usage
+   │                  ├── progress/    entries, AI enrichment (leased)
+   │                  ├── ingestion/   extractors, chunker, knowledge extractor, pipeline
+   │                  ├── files/       upload intent/finalize/list, deletion state machine
+   │                  ├── assistant/   tool loop, tools, retrieval, citation registry
+   │                  ├── reports/     report builder, PDF/DOCX/CSV/MD renderers
+   │                  └── maintenance/ cron sweeps (deletions, ingestion, enrichment)
    │
-   ├──► /api/v1/* route handlers (Node.js runtime, thin)
-   │        │  lib/http/route.ts: CSRF check → auth → role check → handler → no-store
-   │        ▼
-   │     modules/*/…service.ts  (business logic)
-   │        │
-   │        ├──► infrastructure/database (Mongoose → MongoDB / Atlas)
-   │        ├──► modules/groq/groq-client.ts (fetch → Groq API, user-supplied keys)
-   │        └──► infrastructure/storage/cloudinary.ts (signing, admin API)
-   │
-   └──► Cloudinary (direct signed upload / expiring signed download — bytes never pass through Next.js)
+   └──signed direct upload──► Cloudinary (authenticated delivery) ◄── server: verify, download for extraction, destroy
+                                                          Groq API ◄── server only, user's own keys
+Vercel Cron ──Bearer CRON_SECRET──► /api/v1/internal/maintenance
 ```
 
-## Directory layout
+## Source layout
 
-| Path | Contents |
-|---|---|
-| `app/(auth)` | Login, register pages |
-| `app/(dashboard)` | Authenticated pages: dashboard, projects, documents, editor, vault, settings, admin |
-| `app/api/v1` | Route handlers (one folder per resource) |
-| `modules/<domain>` | Services + zod schemas: `auth`, `workspaces`, `projects`, `documents`, `files`, `groq`, `ai-writing`, `dashboard`, `admin` |
-| `infrastructure/database` | Mongo connection cache and Mongoose models |
-| `infrastructure/storage` | Cloudinary adapter behind a `StorageProvider` interface |
-| `lib/` | Cross-cutting: `config/env` (validated config), `security/*`, `crypto/encryption`, `errors`, `validation`, `http/route`, `api/*` (browser client), `documents/tiptap` (shared JSON helpers), `ai/writing-actions` |
-| `components/` | UI kit (`components/ui`), feature components (documents, files, settings, projects, layout) |
-| `hooks/` | `use-document-autosave`, `use-debounced-value` |
-| `scripts/` | Operational CLIs (indexes, admin bootstrap, key rotation, storage cleanup) |
-| `tests/` | `unit/`, `integration/` (real MongoDB), `e2e/` (Playwright) |
+```
+src/
+  app/                 Pages ((auth), (dashboard)) and API routes (api/v1) — thin
+  components/          UI by feature: progress, library, assistant, reports, dashboard,
+                       projects, notes, settings, layout, ui (shared primitives)
+  hooks/               TanStack Query hooks per feature (use-progress, use-files, use-assistant, …)
+  infrastructure/      database/models (Mongoose schemas + indexes), database/mongodb, storage/cloudinary
+  lib/                 http (route wrapper), security (auth, CSRF, scopes, rate limit), crypto,
+                       time (time-zone math), validation, ai (JSON output parsing), api (browser client)
+  modules/             Business logic (services)
+  providers/           React context providers (auth, query client)
+scripts/               ensure-indexes, migrate-data, maintenance, create-admin, rotate-encryption
+tests/                 unit, integration (real MongoDB), e2e (Playwright, production build)
+```
 
-## Request pipeline (`lib/http/route.ts`)
+## Conventions
 
-Every handler is wrapped by `publicRoute` or `authedRoute`:
+- **Thin routes.** A handler parses input with Zod, builds an `AccessScope` with `scopeFrom(auth)` and calls one service method. Access level (`read`/`write`/`admin`/`superadmin`) and rate limit are declared as `authedRoute` options.
+- **Services are classes** with constructor-injected collaborators (Groq client, storage provider, extractors) and a default singleton export. Tests construct them with fakes.
+- **Interfaces at the boundaries:** `StorageProvider` (Cloudinary), `ContentExtractor` (one class per file format, chosen by `ExtractorRegistry`), `GroqClient` (HTTP).
+- **Pure policy modules** (`quota-policy.ts`, `key-rotation.ts` ordering, `chunker.ts`, `knowledge-extractor.enforceProvenance`) hold the rules and are unit-tested without I/O.
+- **State in MongoDB, never in the process.** Rotation counter, rate-limit buckets, processing leases, deletion state and retry metadata are documents, so behaviour is identical across serverless instances and restarts. No unawaited promises or in-memory queues.
+- **Untrusted content.** User notes, document text and model output are data: delimited in prompts, validated with Zod, rendered as text (no HTML), and never used to build queries.
 
-1. **CSRF**: `validateOrigin` rejects cross-site mutations (`Sec-Fetch-Site`, `Origin`, `Referer`).
-2. **Authentication**: `authenticateRequest` verifies the JWT, then re-reads session, user status and workspace membership from MongoDB. Middleware is not used for authorization.
-3. **Authorization**: `access: "read" | "write" | "admin" | "superadmin"`.
-4. **Errors**: `AppError` subclasses map to status codes; unknown errors become a generic 500 (message only in development). `Retry-After` is set for 429.
-5. **Caching**: every response gets `Cache-Control: no-store`; every route is `dynamic = "force-dynamic"`.
+## Request lifecycle of a daily note
 
-Services receive explicit IDs (`workspaceId`, `userId`) and scope **every** query by workspace (or by user for Groq credentials). Cross-tenant IDs return 404, indistinguishable from missing records.
+1. `POST /api/v1/progress-entries` → `authedRoute` (CSRF, session re-check against MongoDB, write role, AI rate limit).
+2. `ProgressEntryService.create` saves the original note (idempotency key, work date in the user's zone).
+3. `ProgressEnrichmentService.enrich` takes a lease, calls `GroqGateway.generate` (round-robin key), validates the JSON with `insightsSchema`, writes insights only if the entry's revision is unchanged.
+4. Response contains the entry with an honest `enrichment.status` (`completed` or `failed` + reason).
 
-## Dependency injection
+## Long-running work on Vercel
 
-Kept pragmatic: services are classes with module-level default instances. Providers that talk to the outside world are injected through constructors so tests can substitute them:
-
-- `new GroqService(new GroqClient({ fetchImpl }))`
-- `new FileService(storageProvider)`
-- `new AiWritingService(groqService)`
-
-## Server/client boundary
-
-All modules touching secrets, the database or providers start with `import "server-only"`, so importing them from a client component fails the build. The production build was scanned: no secret names or values, Mongoose, Argon2 or crypto code appear in `.next/static`.
-
-## Key design decisions
-
-| Decision | Reason |
-|---|---|
-| `fetch` client instead of `groq-sdk` | Need every rate-limit header, our own timeout, and no hidden 429 retries (they would defeat quota routing). |
-| Optimistic concurrency (`expectedRevision`) instead of locks | Stateless serverless functions; conflicts are rare and explicit. |
-| Checkpoint versioning instead of a version per save | Prevents a snapshot on every autosave. |
-| Direct-to-Cloudinary signed uploads | Vercel request body limits; no file bytes in functions. |
-| HttpOnly cookies + single-flight refresh in the browser | No tokens in JavaScript or localStorage. |
-| In-memory rate limiter kept | Best-effort per instance; account lockout in MongoDB is the durable control. A shared store (e.g. Upstash Redis) would be needed for global limits. |
+Small/normal documents are processed synchronously in `POST /files/:id/ingest` (bounded to a 45 s budget inside a 60 s function). Anything unfinished (timeouts, failures, expired leases, failed deletions, failed enrichment) is picked up by the maintenance cron, which reads state from MongoDB. See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md).

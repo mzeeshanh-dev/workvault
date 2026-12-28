@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from "vitest";
 import * as jose from "jose";
-import { useTestDatabase } from "../helpers/db";
+import { setupTestDatabase } from "../helpers/db";
 import { TestClient } from "../helpers/http";
 import { POST as register } from "@/app/api/v1/auth/register/route";
 import { POST as login } from "@/app/api/v1/auth/login/route";
@@ -20,7 +20,7 @@ import { User } from "@/infrastructure/database/models/User";
 import { hashRefreshToken } from "@/lib/security/tokens";
 import { REFRESH_GRACE_SECONDS } from "@/modules/auth/auth.service";
 
-useTestDatabase("auth");
+setupTestDatabase("auth");
 
 const PASSWORD = "correct-horse-battery-staple";
 let counter = 0;

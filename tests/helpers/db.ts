@@ -5,7 +5,7 @@ import { afterAll, beforeAll } from "vitest";
  * Real MongoDB for integration tests (not mocked). Each test file gets its own database on the
  * server given by MONGODB_TEST_URI (default: local mongod), dropped before and after the file.
  */
-export function useTestDatabase(name: string) {
+export function setupTestDatabase(name: string) {
   const base = process.env.MONGODB_TEST_URI || "mongodb://127.0.0.1:27017";
   const uri = `${base.replace(/\/+$/, "")}/workvault_test_${name}`;
 

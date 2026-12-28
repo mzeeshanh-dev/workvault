@@ -1,44 +1,52 @@
-# Groq Configuration
+# Groq Configuration, Credential Security and Usage Monitoring
 
-WorkVault has **no shared server-side Groq key**. Each user adds their own keys in **Settings → AI providers**.
+Every user adds **their own** Groq API keys (Settings → AI providers). There is no shared server key. Keys are personal: they are never used for another user's requests and never visible to anyone, including Super Admins. A user can add several keys from different Groq accounts; WorkVault rotates through them automatically ([GROQ_QUOTA_ROUTING.md](GROQ_QUOTA_ROUTING.md)).
 
 ## Adding a key
 
-1. Enter a label, the Groq organization name (quota group) and the key (`gsk_…`).
-2. The server checks the key format and rejects duplicates (SHA-256 fingerprint).
-3. It calls `GET /models` with the key. If Groq answers 401/403 the key is rejected and **not stored**. A network failure does not block saving; the key can be tested later.
-4. The key is encrypted (AES-256-GCM) and stored with a masked copy (`gsk_********************abcd`).
-5. A full connection test runs immediately and its result is shown.
+`POST /api/v1/groq/credentials { apiKey, label?, organizationName?, preferredModel? }`
 
-## Connection test (`POST /api/v1/groq/credentials/:id/test`)
+1. Format check (`gsk_…`), duplicate check by SHA-256 fingerprint (unique per user).
+2. `GET /models` with the key — a definite 401 rejects the key **without storing it**; a network error still lets it be saved and tested later.
+3. Stored encrypted; a real connection test runs (models + 1-token completion on the preferred model, which also records rate-limit headers).
 
-Real requests, nothing simulated:
-1. Decrypt the key server-side (`CONFIGURATION_MISSING` if the encryption key is unavailable).
-2. `GET /models`: validates the key and refreshes the model list (no tokens spent).
-3. If the preferred model is not listed → `MODEL_UNAVAILABLE` (no completion sent).
-4. A 1-token chat completion to the preferred model: confirms model access and captures rate-limit headers. It is recorded as a usage event with purpose `connection_test`.
+Keys from the **same Groq organization share quota**: give them the same organization name so they form one quota group and cool down together. Without a name, each key gets its own group (one key per account is the common case).
 
-Statuses shown: Connected, Invalid API key, Model unavailable, Rate limited, Network error, Configuration missing, Provider error.
+## Managing keys
+
+Rename, enable/disable, change model, re-test, refresh models, delete (`/groq/credentials/:id`, `/test`, `/models`). A successful re-test clears an `INVALID` (401) or cooldown state. Deleting removes the ciphertext from WorkVault; it does not revoke the key at Groq.
+
+## Encryption (`src/lib/crypto/encryption.ts`, server-only)
+
+- AES-256-GCM, a new random 12-byte IV per encryption, 16-byte auth tag verified before decryption returns anything.
+- Stored as `{ ciphertext, iv, tag, version }`; `version` is the key ID. `APP_ENCRYPTION_KEY` (64 hex chars) is required in production.
+- Rotation: set `APP_ENCRYPTION_PREVIOUS_KEYS=v1:<old>`, new `APP_ENCRYPTION_KEY` + `APP_ENCRYPTION_KEY_ID=v2`, run `npm run keys:rotate`, then remove the previous keys.
+
+## Exposure controls
+
+| Where | Control |
+|---|---|
+| MongoDB | `encryptedKey`, `keyFingerprint` are `select: false`, read only by the gateway, connection test, model refresh and rotation script |
+| API | Only `maskedKey` + metadata (`toCredentialViews`); tests assert raw key, ciphertext and fingerprint never appear |
+| Browser | Key sent once over HTTPS, never returned; password-type input, cleared after save |
+| Prompts | Keys never enter prompts; assistant tests assert no `gsk_` string reaches the model or answer |
+| Logs / usage events | Logger redacts secret-like fields; usage events store no prompt content and no key |
+| Ownership | Every query filters by `userId`; other users get 404 |
 
 ## Models
 
-- The selectable list comes from Groq's `/models` for that key: active models only, excluding speech, TTS and guard models (`isChatModel`). "Refresh models" re-fetches it.
-- A preferred model must be in the fetched list. If Groq later retires it, generation returns `GROQ_MODEL_UNAVAILABLE` (422) with a pointer to settings; it does not silently switch models.
-- `GROQ_DEFAULT_MODEL` (default `llama-3.3-70b-versatile`) is only used to preselect a model when it is available to the key. The previous UI hard-coded `mixtral-8x7b-32768`, which Groq has retired.
+`GROQ_DEFAULT_MODEL` (default `llama-3.3-70b-versatile`) is preselected when available. The assistant needs a model with **tool use** support (e.g. `llama-3.3-70b-versatile`); if Groq rejects tool calls, the assistant falls back to a fixed retrieval + single answer.
 
-## Other operations
+## Usage monitoring
 
-Enable/disable (a disabled key is never selected), rename, change organization (moves the key to that quota group), delete (also removes an empty quota group; the key is not revoked at Groq).
+One `GroqUsageEvent` per HTTP call: credential, quota group, model, purpose (`progress:enrich`, `documents:knowledge`, `assistant:tools`, `assistant:answer`, `writing:*`, `connection_test`), prompt/completion/total tokens as reported by Groq, latency, status code, outcome (`success`, `rate_limited`, `invalid_key`, `forbidden`, `model_error`, `provider_error`, `network_error`, `invalid_output`), error code, and **attempt** (0 = first key, 1+ = failover). Kept 90 days (TTL).
 
-## HTTP client
+`GET /groq/metrics` (Settings → AI usage): per-key state and quota dimensions, capacity left today, 14-day history in the user's time zone, the 20 most recent calls.
 
-`modules/groq/groq-client.ts` uses `fetch` against `GROQ_API_BASE_URL` (default `https://api.groq.com/openai/v1`), with:
-- an `AbortController` timeout (`GROQ_TIMEOUT_MS`, default 25 s);
-- no automatic retries (routing decides; see [GROQ_QUOTA_ROUTING.md](GROQ_QUOTA_ROUTING.md));
-- full access to response headers and error bodies (`error.code`).
+## Configuration
 
-`groq-sdk` was removed: it retries 429s internally, which would hide them from quota routing.
-
-## Real-provider status
-
-No real Groq key was available while this iteration was built. All Groq behaviour is verified against a mocked Groq API (integration tests and the E2E mock server). Before relying on it in production, run the smoke test in [TESTING.md](TESTING.md#real-provider-smoke-test).
+| Variable | Default | Purpose |
+|---|---|---|
+| `GROQ_DEFAULT_MODEL` | `llama-3.3-70b-versatile` | Preselected model |
+| `GROQ_TIMEOUT_MS` | `25000` | Per-call timeout |
+| `GROQ_API_BASE_URL` | `https://api.groq.com/openai/v1` | Only for tests (points at a mock) |

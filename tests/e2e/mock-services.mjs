@@ -60,36 +60,47 @@ function groq(req, res, url, body) {
 
   const payload = JSON.parse(body.toString() || "{}");
   chatCount++;
-  const passage = (payload.messages?.[1]?.content || "").split('"""')[1]?.trim() ?? "";
-  const system = payload.messages?.[0]?.content || "";
-  let content;
+  const messages = payload.messages || [];
+  const system = messages[0]?.content || "";
+  const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content || "";
+  const passage = lastUser.split('"""')[1]?.trim() ?? "";
+  let content = null;
+  let toolCalls;
+
   if (payload.max_completion_tokens === 1) content = "OK";
-  else if (system.includes("documentation specialist"))
+  else if (payload.tools) {
+    // Records assistant with tool calling: search first, then answer citing what the tools returned.
+    const toolResults = messages.filter((m) => m.role === "tool").map((m) => JSON.parse(m.content || "{}"));
+    if (toolResults.length === 0 && payload.tool_choice !== "none") {
+      const query = (lastUser.toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !["what", "about", "when", "which", "with", "work", "worked"].includes(w)).slice(0, 4).join(" ");
+      toolCalls = [
+        { id: "call_1", type: "function", function: { name: "search_project_activity", arguments: JSON.stringify({ query }) } },
+        { id: "call_2", type: "function", function: { name: "search_project_knowledge", arguments: JSON.stringify({ query: query || "project" }) } },
+      ];
+    } else {
+      const refs = toolResults.flatMap((r) => [...(r.results || []), ...(r.knowledge || []), ...(r.passages || [])]).map((x) => `${x.ref}|${x.workDate || x.file || ""}`);
+      content = refs.length
+        ? refs.map((r) => { const [ref, label] = r.split("|"); return `- Recorded: ${label} [${ref}]`; }).join("\n")
+        : "Your records do not contain information about this.";
+    }
+  } else if (system.includes("record keeper inside WorkVault")) {
+    content = JSON.stringify({
+      summary: `Worked on: ${passage.slice(0, 120)}`,
+      description: passage,
+      workItems: [{ text: passage.slice(0, 80), status: "implemented" }],
+      accomplishments: [passage.slice(0, 80)],
+      technologies: ["Node.js"],
+      keywords: passage.toLowerCase().match(/[a-z]{5,}/g)?.slice(0, 5) || [],
+    });
+  } else if (system.includes("You extract knowledge")) {
+    const first = /\[C1\] \([^)]*\)\n([^\n.]+)/.exec(lastUser)?.[1]?.trim() || "Document content";
+    content = JSON.stringify({ items: [{ type: "implemented", statement: `${first}.`, chunk: "C1", excerpt: first, verification: "documented_claim", confidence: 0.9, topics: ["e2e"] }] });
+  } else if (system.includes("documentation specialist"))
     content = JSON.stringify({
       sections: [
         { heading: "Project Overview", level: 2, layout: "paragraph", paragraphs: ["WorkVault documents engineering projects."] },
         { heading: "Team Members", level: 2, layout: "table", table: { columns: ["Name", "Role"], rows: [["Ali", "Backend"]] } },
       ],
-    });
-  else if (system.includes("search plan")) {
-    const q = (payload.messages?.[1]?.content || "").split("Question:").pop() || "";
-    content = JSON.stringify({ searchTerms: (q.toLowerCase().match(/[a-z]{4,}/g) || []).slice(0, 6), dateFrom: null, dateTo: null });
-  } else if (system.includes("records assistant")) {
-    const user = payload.messages?.[1]?.content || "";
-    const refs = Array.from(user.matchAll(/\[(S\d+)\] (Progress entry|Documentation)/g), (m) => m[1]);
-    content = JSON.stringify({
-      answer: refs.length ? refs.map((r) => `- Recorded work [${r}]`).join("\n") : "The records do not contain this information.",
-      sources: refs,
-      insufficient: refs.length === 0,
-    });
-  } else if (system.includes("project reporting assistant"))
-    content = JSON.stringify({
-      summary: "Resolved the login and refresh-token issues; remaining edge cases are being tested.",
-      activity: "Authentication fixes",
-      outcome: "",
-      status: "in_progress",
-      blockers: [],
-      nextSteps: ["Test remaining edge cases"],
     });
   else content = JSON.stringify({ result: `Improved the authentication workflow and validated logout. ${passage.length} characters reviewed; pending edge cases remain.` });
   return send(
@@ -98,7 +109,7 @@ function groq(req, res, url, body) {
     {
       id: `chatcmpl-${chatCount}`,
       model: payload.model,
-      choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }],
+      choices: [{ index: 0, finish_reason: toolCalls ? "tool_calls" : "stop", message: { role: "assistant", content, ...(toolCalls ? { tool_calls: toolCalls } : {}) } }],
       usage: { prompt_tokens: 120, completion_tokens: 24, total_tokens: 144 },
     },
     rateHeaders()

@@ -7,8 +7,7 @@
  * to any workspace content.
  */
 import "./_bootstrap";
-import mongoose from "mongoose";
-import { connectToDatabase } from "@/infrastructure/database/mongodb";
+import { connectToDatabase, disconnectFromDatabase } from "@/infrastructure/database/mongodb";
 import { User } from "@/infrastructure/database/models/User";
 import { Workspace } from "@/infrastructure/database/models/Workspace";
 import { WorkspaceMember } from "@/infrastructure/database/models/WorkspaceMember";
@@ -52,4 +51,4 @@ main()
     console.error(err instanceof Error ? err.message : err);
     process.exitCode = 1;
   })
-  .finally(() => mongoose.disconnect());
+  .finally(() => disconnectFromDatabase());

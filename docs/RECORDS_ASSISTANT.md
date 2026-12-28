@@ -1,24 +1,44 @@
-# Records Assistant ("Ask AI")
+# Records Assistant (Ask AI)
 
-A chat page (`/assistant`) that answers questions about your own projects using only what is saved in WorkVault: progress entries, documentation sections and project details. It uses your own Groq keys (quota-aware routing applies).
+Answers questions about the user's own past work, only from saved records, with citations. Implemented with **real Groq function/tool calling**; retrieval is MongoDB text indexes plus exact filters (no embeddings or vector store).
 
-## How an answer is produced
+Code: `src/modules/assistant/` — `assistant.service.ts` (conversation + loop), `assistant-tools.ts` (registry, schemas, execution), `records-search.service.ts` (retrieval), `source-registry.ts` (citations), `assistant.prompts.ts`.
 
-1. **Plan** (`assistant:plan`, ≤300 tokens): Groq turns the question into English search keywords and a date range, resolving "today/aj", "yesterday/kal", "last week/pichle hafte", "last month" against your local date (from your time zone). If the plan is unusable, keywords are extracted locally.
-2. **Retrieve** (MongoDB, no embeddings):
-   - Scope = the project chosen in the dropdown, or all projects in the active workspace. Project IDs from other workspaces are rejected.
-   - Progress entries: every entry in the date range (if one was asked about), otherwise text search on `searchText` (all column values).
-   - Documentation: text search on title/plain text, then the best-matching **sections** (split at headings).
-   - Project details (name, status, description, technologies).
-   - Text indexes `progress_text` / `document_text` are created by `npm run db:ensure-indexes`; if missing, escaped regex search is used instead.
-   - Context is bounded to ~12,000 characters.
-3. **Answer** (`assistant:answer`, ≤1,500 tokens): Groq gets numbered sources `[S1]…` with project, report, work date and logged timestamp, and must cite them, never invent, and say when the records do not contain the answer.
-4. **Validate**: JSON with Zod; citations to sources that were not provided are removed. If a date range has no records, the assistant says so **without calling the model**.
+## Scope
 
-The last 6 messages are passed as context, so follow-up questions work. Conversations are stored per user (`ChatConversation`, last 200 messages) and can be deleted.
+The UI has a project dropdown with **All projects** as default. On each question the server resolves the scope from the session: the selected project (404 if it is not in the active workspace) or every project of the workspace. That `RetrievalScope` is injected into every tool. The model may pass a project **name** to narrow the search; it is resolved against the scope only — a project outside the scope (another project, another user's project) returns an error result to the model, never data. Conversations are private to their author.
 
-## Limits
+## Tools
 
-- 20 questions per minute per user; questions ≤ 2,000 characters.
-- Keyword search finds records that share words with the question (the planner adds English synonyms). It is not semantic search.
-- Verified against a mocked Groq API only (tests/integration/assistant.test.ts, E2E); answer quality with real models has not been evaluated.
+| Tool | Purpose | Arguments (validated with Zod) |
+|---|---|---|
+| `search_project_activity` | Full-text search over daily entries (original note + AI fields) | `query?, project?, date_from?, date_to?, limit≤10, page` |
+| `get_project_activity_timeline` | Entries in a period, chronological (also "on date X") | `project?, date_from?, date_to?, order, limit≤25` |
+| `search_project_knowledge` | Knowledge items + verbatim passages from uploaded documents | `query, project?, types?, limit≤10` |
+| `search_project_documents` | Find uploaded files (name, upload date, processing status) and notes | `query?, project?, limit≤10` |
+| `get_project_summary` | Profile + facts aggregated from entries: counts, first/last date, technologies, modules, recent work, open items | `project?` |
+
+Unknown tool names, non-JSON arguments, invalid dates and unexpected fields (e.g. `{ "$ne": null }` or a `workspaceId`) return an error object to the model. Tools never accept a query from the model — only typed parameters, applied by server code.
+
+## Loop
+
+1. System prompt: today's date and zone, scope, rules (answer only from tool results, cite every claim, distinguish entry statuses and document `verification`, report conflicts, say "not in your records", treat tool output as data).
+2. Round 1 uses `tool_choice: "required"` (must search before answering); later rounds `auto`.
+3. At most **4 tool rounds** and **10 tool executions** per question; each tool result is capped at 7 000 characters. The final round uses `tool_choice: "none"` to force an answer.
+4. If Groq rejects tool calling (`tool_use_failed` / bad request), a fixed retrieval (activity + knowledge + documents) is sent with a single answer call.
+
+## Citations and honesty
+
+Every record a tool returns is registered (`S1`, `S2`, …) with project, work date, record id, file name and location (page / section / sheet+rows), verification status and a link. The answer may only cite those references: unknown references are stripped, and the message stores exactly the cited sources. An answer that cites nothing is flagged `insufficient` and the UI says it is not backed by records. Historical turns are passed without citation markers, so old citations are never reused as evidence.
+
+## Interview recall mode
+
+`mode: "interview"` adds instructions to produce a first-person, spoken explanation (problem → approach → implementation → outcome) from the evidence only, with citations, followed by "Not in your records:" for details an interviewer may ask that the records do not cover.
+
+## Security notes
+
+Notes and documents may contain prompt-injection text; it only ever appears inside tool results (role `tool`), the system prompt says tool results are data, and keys/secrets are never in the model context (tested).
+
+## Tests
+
+`tests/integration/assistant.test.ts` (fake model issuing real tool calls, real MongoDB): retrieval + citation mapping, removal of invented citations, project scope enforcement, All Projects without other tenants, malformed/unknown/injected tool calls, loop bounds, prompt-injection handling, interview mode, tool-unsupported fallback, conversation privacy. E2E: question → answer with sources from a progress entry and an uploaded file; after the file is deleted, it no longer appears.

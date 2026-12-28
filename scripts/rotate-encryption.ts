@@ -7,8 +7,7 @@
  * 4. Once it reports 0 remaining, remove the old key from APP_ENCRYPTION_PREVIOUS_KEYS.
  */
 import "./_bootstrap";
-import mongoose from "mongoose";
-import { connectToDatabase } from "@/infrastructure/database/mongodb";
+import { connectToDatabase, disconnectFromDatabase } from "@/infrastructure/database/mongodb";
 import { GroqCredential } from "@/infrastructure/database/models/GroqCredential";
 import { currentKeyId, decrypt, encrypt } from "@/lib/crypto/encryption";
 
@@ -31,4 +30,4 @@ main()
     console.error(err instanceof Error ? err.message : err);
     process.exitCode = 1;
   })
-  .finally(() => mongoose.disconnect());
+  .finally(() => disconnectFromDatabase());

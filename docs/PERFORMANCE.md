@@ -10,19 +10,20 @@
 - Autosave PATCH returns metadata only (not the document body).
 - Connection reuse: one cached Mongoose connection per warm serverless instance (`maxPoolSize: 10`); `autoIndex` off in production.
 
-Search uses an escaped, bounded regex. It scans within the tenant-filtered index range, which is fine at MVP scale. A MongoDB text index or Atlas Search would be the next step for large workspaces. That is keyword search, still in scope; semantic search is not.
+Search: progress entries, document chunks, knowledge items and notes use MongoDB **text indexes** (with an escaped, bounded regex fallback when an index is missing). All retrieval is limited (≤ 25 results per tool call, 7 000 characters per tool result) and always filtered by workspace and project.
 
 ## Network and client
 
 - TanStack Query: 30 s default stale time, 4xx not retried, one retry for transient errors, `keepPreviousData` for paginated lists, 300 ms debounced searches.
-- Polling only on the AI usage tab (15 s, paused in background tabs).
+- Polling only on the AI usage tab (15 s, paused in background tabs) and in the document library while a file is queued or processing (5 s, stops when done).
 - The editor document query has `staleTime: Infinity`, so it is never refetched underneath the user.
 - Uploads go straight to Cloudinary; no file bytes in functions.
-- Groq: bounded input (8,000 characters), per-action output budgets, 25 s timeout, at most 3 calls per request.
+- Groq: bounded inputs (notes ≤ 12 000 chars, knowledge batches ≤ 14 000 chars), per-purpose output budgets, 25 s timeout, at most 4 calls per generation, at most 4 tool rounds / 10 tool calls per question.
+- Rotation and rate limiting cost one indexed `$inc` upsert each.
 
 ## Bundle
 
-First-load JS (production build): shared 87 kB; most pages 106–132 kB; the editor route is 248 kB (Tiptap + ProseMirror). Server-only code (Mongoose, Argon2, crypto, Cloudinary SDK, docx) is excluded from client bundles by `server-only`.
+First-load JS (Next.js 15 production build): shared 103 kB; most pages 122–149 kB; the note editor route is 268 kB (Tiptap + ProseMirror). Server-only code (Mongoose, Argon2, crypto, Cloudinary SDK, docx) is excluded from client bundles by `server-only`.
 
 ## Not yet measured
 

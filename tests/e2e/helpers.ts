@@ -16,7 +16,7 @@ export async function registerUser(page: Page, name = "E2E Engineer") {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening)|Working late|Welcome back/ })).toBeVisible();
   return { email };
 }
 
@@ -32,11 +32,11 @@ export async function createProject(page: Page, name: string) {
 }
 
 export async function createDocument(page: Page, projectId: string, title: string) {
-  await page.goto(`/projects/${projectId}/documents/new`);
+  await page.goto(`/projects/${projectId}/notes/new`);
   await page.getByLabel("Title").fill(title);
   await page.getByRole("radio", { name: /Blank page/ }).click();
   await page.getByRole("button", { name: /Create & start writing/ }).click();
-  await expect(page).toHaveURL(/\/documents\/[0-9a-f]{24}$/);
+  await expect(page).toHaveURL(/\/notes\/[0-9a-f]{24}$/);
   await expect(page.getByLabel("Document content")).toBeVisible();
   return page.url().split("/").pop() as string;
 }

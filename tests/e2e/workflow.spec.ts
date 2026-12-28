@@ -61,8 +61,9 @@ test("project → document → autosave → refresh → reopen → history → e
 
   // Reopen from the project page.
   await page.goto(`/projects/${projectId}`);
+  await page.getByRole("tab", { name: "Notes" }).click();
   await page.getByRole("link", { name: /System Architecture v2/ }).click();
-  await expect(page).toHaveURL(new RegExp(`/documents/${docId}$`));
+  await expect(page).toHaveURL(new RegExp(`/notes/${docId}$`));
   await expect(page.getByLabel("Document title")).toHaveValue("System Architecture v2");
 
   // Version history shows the creation snapshot and the manual save.
@@ -105,7 +106,7 @@ test("a concurrent edit from another tab is detected, not overwritten", async ({
   const docId = await createDocument(page, projectId, "Shared doc");
 
   const other = await context.newPage();
-  await other.goto(`/documents/${docId}`);
+  await other.goto(`/notes/${docId}`);
   await other.getByLabel("Document content").click();
   await other.keyboard.type("Edit from tab two.");
   await expectSaved(other);
@@ -195,7 +196,7 @@ test("template document, Add section, and AI Documenter", async ({ page }) => {
 
   // From the universal template: centered H1 title + numbered sections.
   const projectId = await createProject(page, "Template Project");
-  await page.goto(`/projects/${projectId}/documents/new`);
+  await page.goto(`/projects/${projectId}/notes/new`);
   await page.getByLabel("Title").fill("System Documentation");
   await page.getByRole("radio", { name: /Software Project Documentation/ }).click();
   await page.getByRole("button", { name: /Create & start writing/ }).click();
@@ -230,113 +231,99 @@ test("template document, Add section, and AI Documenter", async ({ page }) => {
   expect(stored.data.plainText).toContain("Ali");
 });
 
-test("records assistant answers from saved progress with sources, scoped by project", async ({ page }) => {
+test("critical journey: capture → AI summary → upload → extraction → Ask AI with sources → report → delete", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (e) => pageErrors.push(e.message));
   await registerUser(page);
   await page.goto("/settings?tab=ai");
-  await page.getByLabel("API key").fill("gsk_e2eAssistantKey000000000000000000000000000");
+  await page.getByLabel("API key").fill("gsk_e2eJourneyKey00000000000000000000000000000");
   await page.getByRole("button", { name: /Save & test connection/ }).click();
   await expect(page.getByTestId("groq-credential")).toContainText("Connected");
 
-  const projectId = await createProject(page, "Assistant Project");
-  const report = await (await page.request.post(`/api/v1/projects/${projectId}/progress-reports`, { data: { title: "Daily" }, headers: { origin: "http://localhost:3100" } })).json();
-  const add = await page.request.post(`/api/v1/progress-reports/${report.data._id}/entries`, {
-    data: { date: "2026-11-02", values: { module: "Authentication", description: "Implemented refresh token rotation" } },
-    headers: { origin: "http://localhost:3100" },
-  });
-  expect(add.status()).toBe(201);
+  const projectId = await createProject(page, "Greenbot");
 
-  await page.goto("/assistant");
-  await page.getByLabel("Project scope").selectOption({ label: "Assistant Project" });
-  await page.getByLabel("Question", { exact: true }).fill("What authentication rotation work happened?");
-  await page.getByLabel("Question", { exact: true }).press("Enter");
-  const answer = page.getByTestId("chat-assistant").last();
-  await expect(answer).toContainText("Recorded work");
-  const source = answer.getByTestId("assistant-source").first();
-  await expect(source).toContainText("work date 2026-11-02");
-  await expect(source).toContainText("Assistant Project");
-  await expect(source).toHaveAttribute("href", `/progress/${report.data._id}`);
-  // The conversation is saved and listed.
-  await expect(page.getByRole("complementary", { name: "Conversations" })).toContainText("What authentication rotation work happened?");
-});
+  // 1. Daily capture from the Daily Progress page.
+  await page.goto("/progress");
+  await page.getByLabel("Project", { exact: true }).selectOption({ label: "Greenbot" });
+  await page.getByLabel("What you worked on").fill("Fixed seller credentials getting mixed in the product synchronization service");
+  await page.getByRole("button", { name: "Save progress" }).click();
+  const entry = page.getByTestId("progress-entry").first();
+  await expect(entry).toContainText("AI structured");
+  await expect(entry).toContainText("Worked on: Fixed seller credentials");
 
-test("daily progress: date, dropdowns, AI summary, entry table and export", async ({ page }) => {
-  await registerUser(page);
-  await page.goto("/settings?tab=ai");
-  await page.getByLabel("API key").fill("gsk_e2eProgressKey0000000000000000000000000000");
-  await page.getByRole("button", { name: /Save & test connection/ }).click();
-  await expect(page.getByTestId("groq-credential")).toContainText("Connected");
+  // The original note is kept verbatim on the entry page.
+  await entry.getByRole("link", { name: "Details" }).click();
+  await expect(page.getByTestId("original-note")).toHaveText("Fixed seller credentials getting mixed in the product synchronization service");
 
-  const projectId = await createProject(page, "Progress Project");
-  await page.getByRole("tab", { name: "progress" }).click();
-  await page.getByRole("button", { name: "Create report" }).click();
-  await page.getByRole("dialog", { name: "New progress report" }).getByRole("button", { name: "Create" }).click();
-  await expect(page).toHaveURL(/\/progress\/[0-9a-f]{24}$/);
-
-  const composer = page.getByTestId("entry-composer");
-  const today = await page.evaluate(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  });
-  await expect(composer.getByLabel("Date")).toHaveValue(today);
-
-  // New dropdown value typed inline, then the description in own words.
-  await composer.getByLabel("Module", { exact: true }).fill("Prompt learning");
-  await composer.getByLabel("Module", { exact: true }).press("Enter");
-  await composer.getByLabel("Status").selectOption("In progress");
-  await composer.getByLabel("Description").fill("fixed login thing and refresh token, edge cases left");
-  await composer.getByRole("button", { name: /AI summarize/ }).click();
-  await expect(page.getByTestId("ai-progress-summary")).toContainText("Next: Test remaining edge cases");
-  await page.getByRole("button", { name: "Use this wording" }).click();
-  await expect(composer.getByLabel("Description")).toHaveValue(/Resolved the login and refresh-token issues/);
-  await composer.getByRole("button", { name: "Add entry" }).click();
-
-  const table = page.getByTestId("progress-table");
-  await expect(table).toContainText("Prompt learning");
-  await expect(table).toContainText("Resolved the login and refresh-token issues");
-
-  // The new module value is now a dropdown option.
-  await expect(page.getByTestId("entry-composer").getByLabel("Module", { exact: true }).locator("option", { hasText: "Prompt learning" })).toHaveCount(1);
-
-  // Export: only the date with entries is selectable.
-  await page.getByRole("button", { name: "Export" }).click();
-  const exportDialog = page.getByRole("dialog", { name: "Export progress report" });
-  await expect(exportDialog.getByRole("group", { name: "Start date" }).getByRole("button", { name: today })).toBeEnabled();
-  const enabledDays = await exportDialog.getByRole("group", { name: "Start date" }).locator("button[aria-label^='20']:not([disabled])").count();
-  expect(enabledDays).toBe(1);
-  const reportId = page.url().split("/").pop();
-  const pdf = await page.request.get(`/api/v1/progress-reports/${reportId}/export?format=pdf&from=${today}&to=${today}`);
-  expect(pdf.status()).toBe(200);
-  expect((await pdf.body()).subarray(0, 4).toString()).toBe("%PDF");
-  const bad = await page.request.get(`/api/v1/progress-reports/${reportId}/export?format=pdf&from=2001-01-01&to=${today}`);
-  expect(bad.status()).toBe(400);
-  void projectId;
-});
-
-test("upload, list, download and delete a private project file", async ({ page }) => {
-  await registerUser(page);
-  const projectId = await createProject(page, "Files Project");
-  await page.getByRole("tab", { name: "files" }).click();
-
-  await page.getByTestId("file-input").setInputFiles({ name: "design-notes.txt", mimeType: "text/plain", buffer: Buffer.from("WorkVault E2E file") });
-  const row = page.getByRole("row", { name: /design-notes\.txt/ });
-  await expect(row).toBeVisible();
-  await expect(row).toContainText("18 Bytes");
-
-  const listing = await (await page.request.get(`/api/v1/files?projectId=${projectId}`)).json();
-  const fileId = listing.data[0].id;
-  const link = await (await page.request.get(`/api/v1/files/${fileId}/download`)).json();
-  expect(link.data.url).toContain("expires_at=");
-  const downloaded = await page.request.get(link.data.url);
-  expect(await downloaded.text()).toBe("WorkVault E2E file");
-
-  await page.goto("/vault");
-  await expect(page.getByRole("row", { name: /design-notes\.txt/ })).toContainText("Files Project");
-
+  // 2. Upload a document to the project and wait for extraction.
   await page.goto(`/projects/${projectId}`);
-  await page.getByRole("tab", { name: "files" }).click();
-  await page.getByRole("button", { name: "Delete design-notes.txt" }).click();
+  await page.getByRole("tab", { name: "Documents" }).click();
+  await page.getByTestId("file-input").setInputFiles({ name: "Greenbot_Backend.md", mimeType: "text/markdown", buffer: Buffer.from("# Sync\nSeller-specific API credentials are isolated during product synchronization.\n") });
+  await expect(page.getByTestId("upload-row")).toContainText("Text and knowledge extracted", { timeout: 20_000 });
+  const fileRow = page.getByTestId("file-row").filter({ hasText: "Greenbot_Backend.md" });
+  await expect(fileRow).toContainText("Indexed");
+  await expect(fileRow).toContainText("1 knowledge items");
+
+  // 3. Ask AI, scoped to the project: the answer cites real records.
+  await page.goto(`/assistant?project=${projectId}`);
+  await expect(page.getByTestId("assistant-scope")).toContainText("Greenbot");
+  await page.getByLabel("Your question").fill("What did I do about seller credentials?");
+  await page.getByLabel("Your question").press("Enter");
+  const answer = page.getByTestId("assistant-message").last();
+  await expect(answer).toContainText("Recorded");
+  const sources = answer.getByTestId("assistant-source");
+  await expect(sources.first()).toContainText("Greenbot");
+  await expect(answer).toContainText("Daily progress entry");
+  await expect(answer).toContainText("Greenbot_Backend.md");
+
+  // 4. Report: preview, then download a real PDF.
+  await page.goto("/reports");
+  await page.getByLabel("Project", { exact: true }).selectOption({ label: "Greenbot" });
+  await expect(page.getByTestId("report-preview")).toContainText("Worked on: Fixed seller credentials");
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByTestId("report-download").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^greenbot-progress-.*\.pdf$/);
+  const pdfPath = await download.path();
+  const { readFileSync } = await import("node:fs");
+  expect(readFileSync(pdfPath).subarray(0, 5).toString()).toBe("%PDF-");
+
+  // 5. Delete the document: gone from the library, from Cloudinary (mock), and from Ask AI.
+  await page.goto("/documents");
+  const row = page.getByTestId("file-row").filter({ hasText: "Greenbot_Backend.md" });
+  const fileId = (await (await page.request.get(`/api/v1/files?projectId=${projectId}`)).json()).data[0].id;
+  await row.getByRole("button", { name: "Delete Greenbot_Backend.md" }).click();
   await page.getByRole("button", { name: "Delete file" }).click();
-  await expect(page.getByText("No files yet")).toBeVisible();
+  await expect(page.getByText("No documents")).toBeVisible();
+  expect((await page.request.get(`/api/v1/files/${fileId}`)).status()).toBe(404);
+
+  await page.goto(`/assistant?project=${projectId}`);
+  await page.getByLabel("Your question").fill("What did I do about seller credentials?");
+  await page.getByLabel("Your question").press("Enter");
+  const after = page.getByTestId("assistant-message").last();
+  await expect(after).toContainText("Daily progress entry");
+  await expect(after).not.toContainText("Greenbot_Backend.md");
+  expect(pageErrors).toEqual([]);
+});
+
+test("AI failure never loses a note: saved as failed, then retried", async ({ page }) => {
+  await registerUser(page);
+  await createProject(page, "No Key Project");
+  await page.goto("/progress");
+  await page.getByLabel("Project", { exact: true }).selectOption({ label: "No Key Project" });
+  await page.getByLabel("What you worked on").fill("Aaj inventory API ka bug fix kia");
+  await page.getByRole("button", { name: "Save progress" }).click();
+  const entry = page.getByTestId("progress-entry").first();
+  await expect(entry).toContainText("AI failed — note saved");
+  await expect(entry).toContainText("Aaj inventory API ka bug fix kia");
+
+  await page.goto("/settings?tab=ai");
+  await page.getByLabel("API key").fill("gsk_e2eRetryKey000000000000000000000000000000");
+  await page.getByRole("button", { name: /Save & test connection/ }).click();
+  await expect(page.getByTestId("groq-credential")).toContainText("Connected");
+  await page.goto("/progress");
+  await page.getByTestId("progress-entry").first().getByRole("button", { name: "Retry AI structuring" }).click();
+  await expect(page.getByTestId("progress-entry").first()).toContainText("AI structured");
 });
 
 test("two accounts: user B cannot see or modify user A's records", async ({ browser }) => {
@@ -353,7 +340,7 @@ test("two accounts: user B cannot see or modify user A's records", async ({ brow
   const pageB = await b.newPage();
   await registerUser(pageB, "Tenant B");
 
-  await pageB.goto(`/documents/${docId}`);
+  await pageB.goto(`/notes/${docId}`);
   await expect(pageB.getByText("Document unavailable")).toBeVisible();
   await pageB.goto(`/projects/${projectId}`);
   await expect(pageB.getByText("Project unavailable")).toBeVisible();
@@ -367,6 +354,16 @@ test("two accounts: user B cannot see or modify user A's records", async ({ brow
 
   const stillThere = await (await pageA.request.get(`/api/v1/documents/${docId}`)).json();
   expect(stillThere.data.title).toBe("A's secret document");
+
+  // Daily progress, timeline search and Ask AI scope are isolated as well.
+  const created = await pageA.request.post("/api/v1/progress-entries", { data: { projectId, originalInput: "A's confidential payments work", enrich: false }, headers: origin });
+  const entryId = (await created.json()).data.entry.id;
+  expect((await pageB.request.get(`/api/v1/progress-entries/${entryId}`)).status()).toBe(404);
+  expect((await pageB.request.delete(`/api/v1/progress-entries/${entryId}`, { headers: origin })).status()).toBe(404);
+  expect((await (await pageB.request.get("/api/v1/progress-entries?q=payments")).json()).data).toHaveLength(0);
+  expect((await pageB.request.post("/api/v1/assistant/ask", { data: { question: "payments?", projectIds: [projectId] }, headers: origin })).status()).toBe(404);
+  await pageB.goto(`/progress/${entryId}`);
+  await expect(pageB.getByText("Could not load entry")).toBeVisible();
   await a.close();
   await b.close();
 });
@@ -392,7 +389,7 @@ test("mobile layout has no horizontal overflow and a working navigation drawer",
   const projectId = await createProject(page, "Mobile Project");
   await createDocument(page, projectId, "Phone notes");
 
-  for (const path of ["/dashboard", "/projects", `/projects/${projectId}`, "/documents", "/settings?tab=usage", "/vault"]) {
+  for (const path of ["/dashboard", "/progress", "/projects", `/projects/${projectId}`, "/documents", "/notes", "/reports", "/assistant", "/settings?tab=usage"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
